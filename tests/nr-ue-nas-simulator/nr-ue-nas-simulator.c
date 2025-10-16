@@ -29,6 +29,7 @@ uint32_t tac = 1;
 uint16_t mcc = 1;
 uint16_t mnc = 1;
 uint8_t mnc_len = 2;
+static uint64_t sim_amf_ue_ngap_id;
 char *gnb_ipv4_address_for_NGU = NULL;
 int NB_UE_INST = 1;
 
@@ -181,6 +182,7 @@ void send_uplink_nas_to_amf(instance_t instance, as_nas_info_t *nas_msg)
     MessageDef *msg = itti_alloc_new_message(TASK_RRC_GNB, instance, NGAP_UPLINK_NAS);
 
     NGAP_UPLINK_NAS(msg).gNB_ue_ngap_id = 1; // Simulated UE ID
+    NGAP_UPLINK_NAS(msg).amf_ue_ngap_id = sim_amf_ue_ngap_id;
     NGAP_UPLINK_NAS(msg).nas_pdu.buf = nas_msg->nas_data;
     NGAP_UPLINK_NAS(msg).nas_pdu.len = nas_msg->length;
 
@@ -324,10 +326,12 @@ void *rrc_gnb_task(void *args_p)
         break;
       case NGAP_DOWNLINK_NAS:
         LOG_I(NR_RRC, "Received NGAP_DOWNLINK_NAS\n");
+        sim_amf_ue_ngap_id = NGAP_DOWNLINK_NAS(msg_p).amf_ue_ngap_id;
         forward_downlink_nas_to_ue(NGAP_DOWNLINK_NAS(msg_p).nas_pdu.buf, NGAP_DOWNLINK_NAS(msg_p).nas_pdu.len);
         break;
       case NGAP_INITIAL_CONTEXT_SETUP_REQ:
         LOG_I(NR_RRC, "Received NGAP_INITIAL_CONTEXT_SETUP_REQ\n");
+        sim_amf_ue_ngap_id = NGAP_INITIAL_CONTEXT_SETUP_REQ(msg_p).amf_ue_ngap_id;
 
         if (NGAP_INITIAL_CONTEXT_SETUP_REQ(msg_p).nas_pdu.len > 0) {
           LOG_I(NR_RRC, "Processing NAS PDU in Initial Context Setup\n");

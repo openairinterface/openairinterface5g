@@ -403,6 +403,19 @@ int ngap_gNB_nas_uplink(instance_t instance, ngap_uplink_nas_t *ngap_uplink_nas_
     return -1;
   }
 
+  if (ngap_uplink_nas_p->amf_ue_ngap_id == NGAP_AMF_UE_NGAP_ID_UNSET) {
+    NGAP_ERROR("Uplink NAS: AMF_UE_NGAP_ID unset\n");
+    return -1;
+  }
+
+  /* Validate AMF UE NGAP ID from input message against stored UE context */
+  if (ngap_uplink_nas_p->amf_ue_ngap_id != ue_context_p->amf_ue_ngap_id) {
+    NGAP_ERROR("Uplink NAS: AMF_UE_NGAP_ID mismatch (msg %" PRIu64 " != ctx %" PRIu64 ")\n",
+               ngap_uplink_nas_p->amf_ue_ngap_id,
+               ue_context_p->amf_ue_ngap_id);
+    return -1;
+  }
+
   /* Prepare the NGAP message to encode */
   memset(&pdu, 0, sizeof(pdu));
   pdu.present = NGAP_NGAP_PDU_PR_initiatingMessage;
@@ -417,8 +430,7 @@ int ngap_gNB_nas_uplink(instance_t instance, ngap_uplink_nas_t *ngap_uplink_nas_
     ie->id = NGAP_ProtocolIE_ID_id_AMF_UE_NGAP_ID;
     ie->criticality = NGAP_Criticality_reject;
     ie->value.present = NGAP_UplinkNASTransport_IEs__value_PR_AMF_UE_NGAP_ID;
-    // ie->value.choice.AMF_UE_NGAP_ID = ue_context_p->amf_ue_ngap_id;
-    asn_uint642INTEGER(&ie->value.choice.AMF_UE_NGAP_ID, ue_context_p->amf_ue_ngap_id);
+    asn_uint642INTEGER(&ie->value.choice.AMF_UE_NGAP_ID, ngap_uplink_nas_p->amf_ue_ngap_id);
   }
   /* mandatory */
   {
@@ -426,7 +438,7 @@ int ngap_gNB_nas_uplink(instance_t instance, ngap_uplink_nas_t *ngap_uplink_nas_
     ie->id = NGAP_ProtocolIE_ID_id_RAN_UE_NGAP_ID;
     ie->criticality = NGAP_Criticality_reject;
     ie->value.present = NGAP_UplinkNASTransport_IEs__value_PR_RAN_UE_NGAP_ID;
-    ie->value.choice.RAN_UE_NGAP_ID = ue_context_p->gNB_ue_ngap_id;
+    ie->value.choice.RAN_UE_NGAP_ID = ngap_uplink_nas_p->gNB_ue_ngap_id;
   }
   /* mandatory */
   {

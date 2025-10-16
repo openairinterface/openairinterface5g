@@ -227,6 +227,7 @@ static void send_uplink_nas(const as_nas_info_t *nas_msg)
   MessageDef *msg = itti_alloc_new_message(TASK_RRC_GNB, ue.serving, NGAP_UPLINK_NAS);
   ngap_uplink_nas_t *ul = &NGAP_UPLINK_NAS(msg);
   ul->gNB_ue_ngap_id = ue.ue_id;
+  ul->amf_ue_ngap_id = ue.amf_ue_ngap_id;
   ul->nas_pdu.buf = nas_msg->nas_data;
   ul->nas_pdu.len = nas_msg->length;
   ul->plmn = g->plmn;
