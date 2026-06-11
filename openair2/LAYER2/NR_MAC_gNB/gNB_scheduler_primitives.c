@@ -917,44 +917,61 @@ NR_pusch_dmrs_t get_ul_dmrs_params(const NR_ServingCellConfigCommon_t *scc,
 
 #define BLER_UPDATE_FRAME 10
 #define BLER_FILTER 0.9f
-int nr_adapt_mcs_from_bler(int current_mcs, int min_mcs, int max_mcs, float bler, float bler_lower, float bler_upper, int num_sched)
+int nr_adapt_mcs_from_bler(int current_mcs, int min_mcs, int max_mcs, float bler, float bler_lower, float bler_upper)
 {
-  int mcs = current_mcs;
-  if (bler < bler_lower && mcs < max_mcs && num_sched > 3)
-    mcs++;
-  else if (bler > bler_upper) // above threshold
-    mcs--;
-  return max(min_mcs, min(mcs, max_mcs));
+  // TODO temporary, will be removed in future commit
+  return 9;
 }
 
-bool update_bler_stats(const NR_bler_options_t *bler_options,
-                       const NR_mac_dir_stats_t *stats,
-                       NR_bler_stats_t *bler_stats,
-                       frame_t frame)
+NR_bler_stats_t olla_init(int est_snrx10)
 {
-  int diff = frame - bler_stats->last_frame;
-  if (diff < 0) // wrap around
-    diff += 1024;
+  return (NR_bler_stats_t) { .snrx10_equiv = est_snrx10, };
+}
 
-  if (diff < BLER_UPDATE_FRAME)
-    return false;
+#define OLLA_MAX_DIV_SNRx10 30
+void olla_update(NR_bler_stats_t *s, int mcs_table, int Nl)
+{
+  // clamp delta_olla in min/max
+  int snrx10 = olla_get_snrx10(s);
+  if (snrx10 >= 350 + get_snrx10_term_nl(Nl)) {
+    /* limit delta_olla to 3dB above current maximum, considering snrx10_equiv  */
+    int max_snrx10 = get_snrx10_from_mcs(mcs_table, 28, Nl); // clamps to allowed MCS
+    s->delta_olla = (float) (max_snrx10 - s->snrx10_equiv) / 10.0f;
+  }
+  if (snrx10 <= -40 + get_snrx10_term_nl(Nl)) {
+    int min_snrx10 = get_snrx10_from_mcs(mcs_table, 0, Nl);
+    s->delta_olla = (float) (min_snrx10 - s->snrx10_equiv) / 10.0f;
+  }
+  /* "trim" acks/nacks to have "windowed" BLER/SNR display if channel
+   * changes fundamentally, even in long-lived connections */
+  if (s->acks + s->nacks > 3000) {
+    s->acks /= 2;
+    s->nacks /= 2;
+  }
+}
 
-  const int num_dl_sched = (int)(stats->rounds[0] - bler_stats->rounds[0]);
-  const int num_dl_retx = (int)(stats->rounds[1] - bler_stats->rounds[1]);
-  const float bler_window = num_dl_sched > 0 ? (float)num_dl_retx / num_dl_sched : bler_stats->bler;
-  bler_stats->bler = BLER_FILTER * bler_stats->bler + (1 - BLER_FILTER) * bler_window;
+float olla_get_current_bler(const NR_bler_stats_t *s)
+{
+  if (s->acks + s->nacks == 0)
+    return 0.0f;
+  return (float) s->nacks / (s->nacks + s->acks);
+}
 
-  bler_stats->last_frame = frame;
-  bler_stats->last_num_sched = num_dl_sched;
-  memcpy(bler_stats->rounds, stats->rounds, sizeof(stats->rounds));
-  LOG_D(MAC,
-        "frame %4d BLER update (num_sched %d, num_retx %d, BLER wnd %.3f avg %.6f)\n",
-        frame,
-        num_dl_sched,
-        num_dl_retx,
-        bler_window,
-        bler_stats->bler);
-  return true;
+void olla_ack(const NR_bler_options_t *o, NR_bler_stats_t *s)
+{
+  s->acks++;
+  s->delta_olla += o->step_size * (o->target_bler / (1.0f - o->target_bler));
+}
+
+void olla_nack(const NR_bler_options_t *o, NR_bler_stats_t *s)
+{
+  s->nacks++;
+  s->delta_olla -= o->step_size;
+}
+
+int olla_get_snrx10(const NR_bler_stats_t *s)
+{
+  return s->snrx10_equiv + s->delta_olla * 10.f;
 }
 
 nfapi_nr_dl_dci_pdu_t *prepare_dci_pdu(nfapi_nr_dl_tti_pdcch_pdu_rel15_t *pdcch_pdu,
@@ -2892,11 +2909,7 @@ void reset_srs_stats(NR_UE_info_t *UE) {
 
 static void init_bler_stats(const NR_bler_options_t *bler_options, NR_bler_stats_t *bler_stats, frame_t frame)
 {
-  bler_stats->last_frame = frame;
-  // start at MCS 6 or whatever min/max MCS allow
-  int init_mcs = 6;
-  bler_stats->mcs = min(bler_options->max_mcs, max(bler_options->min_mcs, init_mcs));
-  bler_stats->bler = (float)(bler_options->lower + bler_options->upper) / 2.0f;
+  bler_stats->mcs = bler_options->min_mcs;
 }
 
 /* \brief RLF handler called from RLC when max retransmissions reached.

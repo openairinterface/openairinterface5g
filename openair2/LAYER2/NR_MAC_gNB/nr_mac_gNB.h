@@ -611,11 +611,13 @@ typedef struct NR_UE_harq {
 //! fixme : need to enhace for the multiple TB CQI report
 
 typedef struct NR_bler_stats {
-  frame_t last_frame;
-  float bler;
   uint8_t mcs;
-  uint64_t rounds[8];
-  int last_num_sched; // scheduling count at last BLER update (for activity guard)
+
+  // for OLLA
+  int snrx10_equiv;
+  float delta_olla;
+  int acks;
+  int nacks;
 } NR_bler_stats_t;
 
 //
@@ -882,6 +884,11 @@ typedef struct NR_bler_options {
   uint8_t min_mcs;
   uint8_t max_mcs;
   uint8_t harq_round_max;
+
+  /// OLLA target BLER over all (initial and retx) transmissions
+  float target_bler;
+  /// OLLA SNR offset decrease on NACK (dB); the increase on ACK is derived from target_bler
+  float step_size;
 } NR_bler_options_t;
 
 typedef struct nr_mac_rrc_ul_if_s {
@@ -1064,11 +1071,10 @@ struct nr_dl_candidate {
   uint32_t pending_bytes; ///< total bytes waiting in RLC buffers
   uint32_t pending_bytes_per_lcid[NR_MAX_NUM_LCID]; ///< per-LCID bytes waiting in RLC buffers
   float avg_throughput; ///< EWMA goodput in bps (dl_thr_ue)
+  int snrx10;
   float bler; ///< current BLER estimate
   int current_mcs; ///< current MCS state (retx: from HARQ, new tx: from BLER tracker)
   int max_mcs; ///< max allowed MCS (config + UE capability)
-  int last_num_sched; ///< scheduled occasions in last BLER window
-  bool bler_updated; ///< true if BLER was refreshed this frame
   int mcs_table; ///< MCS table index (from BWP config)
   int bwp_start; ///< UE's BWP start
   int bwp_size; ///< UE's BWP size
@@ -1114,10 +1120,8 @@ typedef void (*nr_pp_impl_ul)(gNB_MAC_INST *nr_mac, nr_cell_sched_t *cell, post_
 /// Custom implementations may use SRS reciprocity to override the UE's reported RI/PMI.
 typedef void (*nr_dl_ri_pmi_select_fn)(const nr_cell_sched_t *cell, nr_dl_candidate_t *candidates, int n_candidates);
 
-/// MCS adaptation: sets sched_pdsch.mcs from BLER state for every candidate.
-/// Called for all candidates (including those that won't get scheduled) so
-/// BLER-based MCS ramps even for UEs that fail CCE. Also persists the
-/// decision to dl_bler_stats.mcs for continuity across slots.
+/// MCS adaptation: sets sched_pdsch.mcs for every candidate, for new
+/// transmissions from the OLLA state (equivalent SNR + OLLA offset).
 typedef void (*nr_dl_mcs_select_fn)(const nr_cell_sched_t *cell, nr_dl_candidate_t *candidates, int n_candidates);
 
 /// Beam allocation: assigns beam structure index to each candidate.

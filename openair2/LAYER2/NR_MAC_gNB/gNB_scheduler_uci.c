@@ -614,13 +614,17 @@ static void handle_dl_harq(nr_cell_sched_t *cell, NR_UE_info_t * UE, int8_t harq
     if (harq->sched_pdsch.action)
       harq->sched_pdsch.action(cell, UE);
     finish_nr_dl_harq(sched_ctrl, harq_pid);
+    if (harq->round == 0)
+      olla_ack(&cell->dl_bler, &sched_ctrl->dl_bler_stats);
   } else if (harq->round >= harq_round_max - 1) {
     abort_nr_dl_harq(UE, harq_pid);
     LOG_D(NR_MAC, "retransmission error for UE %04x (total %"PRIu64")\n", UE->rnti, UE->mac_stats.dl.errors);
+    olla_nack(&cell->dl_bler, &sched_ctrl->dl_bler_stats);
   } else {
     LOG_D(PHY,"NACK for: pid %d, ue %04x\n",harq_pid, UE->rnti);
     id_list_push_back(&sched_ctrl->retrans_dl_harq, harq_pid);
     harq->round++;
+    olla_nack(&cell->dl_bler, &sched_ctrl->dl_bler_stats);
   }
 }
 

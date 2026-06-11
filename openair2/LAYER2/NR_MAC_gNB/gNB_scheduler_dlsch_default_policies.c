@@ -150,17 +150,11 @@ void nr_dl_mcs_select_default(const nr_cell_sched_t *cell, nr_dl_candidate_t *ca
     if (cand->is_retx) {
       mcs = cand->current_mcs; /* retx MCS is fixed by the HARQ round */
     } else if (bo->harq_round_max == 1) {
-      mcs = max(bo->min_mcs, min(bo->max_mcs, cand->max_mcs));
-    } else if (!cand->bler_updated) {
-      mcs = cand->current_mcs;
+      abort(); // implemented in later commit
     } else {
-      mcs = nr_adapt_mcs_from_bler(cand->current_mcs,
-                                   bo->min_mcs,
-                                   cand->max_mcs,
-                                   cand->bler,
-                                   bo->lower,
-                                   bo->upper,
-                                   cand->last_num_sched);
+      mcs = get_mcs_from_SINRx10(cand->mcs_table, cand->snrx10, cand->sched_pdsch.nrOfLayers);
+      mcs = max(cell->dl_bler.min_mcs, min(cell->dl_bler.max_mcs, mcs));
+      LOG_D(NR_MAC, "SNRx10 %d => MCS %d\n", cand->snrx10, mcs);
     }
     cand->sched_pdsch.mcs = mcs;
     /* Persist for all candidates — BLER-based MCS ramps even for UEs the

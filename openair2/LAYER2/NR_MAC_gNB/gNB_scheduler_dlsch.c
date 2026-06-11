@@ -503,7 +503,8 @@ static int collect_dl_candidates(nr_cell_sched_t *cell,
           .retx_harq_pid = harq_pid,
           .retx_rbSize = harq->sched_pdsch.rbSize,
           .avg_throughput = UE->dl_thr_ue,
-          .bler = sched_ctrl->dl_bler_stats.bler,
+          .bler = olla_get_current_bler(&sched_ctrl->dl_bler_stats),
+          .snrx10 = olla_get_snrx10(&sched_ctrl->dl_bler_stats),
           .current_mcs = harq->sched_pdsch.mcs,
           .max_mcs = max_mcs,
           .mcs_table = current_BWP->mcsTableIdx,
@@ -535,7 +536,7 @@ static int collect_dl_candidates(nr_cell_sched_t *cell,
         continue;
 
       /* Update BLER stats; MCS adaptation is done by dl_mcs_select for all candidates. */
-      bool bler_updated = update_bler_stats(bo, stats, &sched_ctrl->dl_bler_stats, frame);
+      olla_update(&sched_ctrl->dl_bler_stats, current_BWP->mcsTableIdx, csi_ri + 1);
 
       candidates[n++] = (nr_dl_candidate_t){
           /* identity / scheduling state */
@@ -545,11 +546,10 @@ static int collect_dl_candidates(nr_cell_sched_t *cell,
           .retx_harq_pid = -1,
           .pending_bytes = sched_ctrl->num_total_bytes,
           .avg_throughput = UE->dl_thr_ue,
-          .bler = sched_ctrl->dl_bler_stats.bler,
+          .bler = olla_get_current_bler(&sched_ctrl->dl_bler_stats),
+          .snrx10 = olla_get_snrx10(&sched_ctrl->dl_bler_stats),
           .current_mcs = sched_ctrl->dl_bler_stats.mcs,
           .max_mcs = max_mcs,
-          .last_num_sched = sched_ctrl->dl_bler_stats.last_num_sched,
-          .bler_updated = bler_updated,
           .mcs_table = current_BWP->mcsTableIdx,
           .bwp_start = bwp_info.bwpStart,
           .bwp_size = bwp_info.bwpSize,
