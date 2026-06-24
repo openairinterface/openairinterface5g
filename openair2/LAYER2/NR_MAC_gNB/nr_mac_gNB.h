@@ -1189,11 +1189,10 @@ struct nr_ul_candidate {
   int sched_srs;
   uint32_t pending_bytes;
   float avg_throughput;
+  int snrx10;
   float bler;
   int current_mcs;
   int max_mcs;
-  int last_num_sched; ///< scheduling count at last BLER update (activity guard)
-  bool bler_updated; ///< true if BLER was refreshed this frame
   int mcs_table;
   int bwp_start;
   int bwp_size;
@@ -1212,7 +1211,6 @@ struct nr_ul_candidate {
   /* ── Power control (set by collect, read-only after) ─────────────────────── */
   int ph; ///< power headroom
   int pcmax; ///< configured max TX power
-  int snrx10; ///< PUSCH SINR × 10 (for SINR-based MCS in harq_round_max==1)
 
   bool skipped; ///< true if dropped by TDA/beam select (skip in downstream stages)
   bool scheduled; ///< true if accepted by the RB-allocation policy
@@ -1275,9 +1273,9 @@ typedef void (*nr_ul_ri_tpmi_select_fn)(gNB_MAC_INST *mac, nr_ul_candidate_t *ca
 typedef int (
     *nr_ul_tda_select_fn)(gNB_MAC_INST *mac, nr_cell_sched_t *cell, nr_ul_candidate_t *cands, int n_cand, frame_t sched_frame, slot_t sched_slot, int k2);
 
-/// MCS selection: sets sched_pusch.mcs from BLER/SINR state for every candidate.
+/// MCS selection: sets sched_pusch.mcs for every candidate, for new transmissions
+/// from the OLLA state (equivalent SNR + OLLA offset).
 /// Runs after beam_select so sched_pusch.nrOfLayers (for SINR lookup) and beam info are available.
-/// Also persists the decision to ul_bler_stats.mcs for continuity across slots.
 typedef void (*nr_ul_mcs_select_fn)(const nr_cell_sched_t *cell, nr_ul_candidate_t *candidates, int n_candidates);
 
 /// UL scheduling policy: beam loop is inside the policy for cross-beam scheduling.
