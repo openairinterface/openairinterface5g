@@ -183,9 +183,9 @@ candidates get `cand->retx_rbSize` set.
 `mac->ul_mcs_select` (`nr_ul_mcs_select_fn`)
 
 Runs for **all surviving candidates** — including those that may ultimately not be
-scheduled due to CCE failure. Sets `sched_p{d,u}sch.mcs` from BLER stats or SINR, and persists
-the decision to `{ul,dl}_olla_stats.mcs` so continuity is maintained across slots even
-for unscheduled UEs.
+scheduled due to CCE failure. Sets `sched_p{d,u}sch.mcs` from the OLLA state
+(`{dl,ul}_olla_stats`: equivalent SNR plus OLLA offset). The OLLA state is updated
+by HARQ feedback and CSI reports, not by this stage, so no MCS is persisted here.
 
 Placed after beam selection so custom implementations can use `alloc_beam_idx` and
 `beam_rsrp/sinr` for beam-aware MCS adaptation.
@@ -267,10 +267,10 @@ beam and a PUSCH beam. Candidates that fail beam allocation are compacted out.
 
 ### `nr_dl_mcs_select_default`, `nr_ul_mcs_select_default`
 
-BLER-based (when `harq_round_max > 1`): calls `get_mcs_from_SINRx10()` for candidates
-to get an MCS following an SNR estimate based on HARQ feedback. SINR-based (when
-`harq_round_max == 1`): maps measured PUSCH SINR to MCS via lookup table. In both
-cases, persists to `{dl,ul}_olla_stats.mcs`.
+Retransmissions keep the MCS of the HARQ process. New transmissions map the
+equivalent SNR plus OLLA offset (`snrx10_equiv + delta_olla`) to an MCS via
+`get_mcs_from_SINRx10()`, then clamp to the configured `{dl,ul}_min_mcs` and
+`{dl,ul}_max_mcs`. The same applies regardless of `harq_round_max`.
 
 ### `nr_dl_proportional_fair`, `nr_ul_proportional_fair`
 
