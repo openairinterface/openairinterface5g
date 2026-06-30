@@ -808,7 +808,13 @@ static void nr_rx_ra_sdu_crc(gNB_MAC_INST *mac, const nfapi_nr_crc_t *crc)
     return;
 
   if (crc->ul_cqi != 0xff && crc->rssi != 0xffff) {
-    nr_mac_pc_snr(&UE->UE_sched_ctrl.pusch_pc, crc->ul_cqi * 5 - 640, crc->rssi);
+    int snrx10 = crc->ul_cqi * 5 - 640;
+    NR_UE_sched_ctrl_t *sc = &UE->UE_sched_ctrl;
+    nr_mac_pc_snr(&sc->pusch_pc, snrx10, crc->rssi);
+    // use the same target SNR for UL/DL assuming that if a UE reaches SNR X,
+    // it should be similar in DL
+    sc->dl_bler_stats = olla_init(snrx10);
+    sc->ul_bler_stats = olla_init(snrx10);
     UE->ra->msg3_TPC = nr_mac_get_tpc(&UE->UE_sched_ctrl.pusch_pc);
   }
   DevAssert(crc->harq_id < 8);
