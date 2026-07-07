@@ -1934,27 +1934,23 @@ static void config_nr_mac_update_cell(nr_cell_sched_t *cell,
 {
   cell->ulsch_max_frame_inactivity = *gpd(macrlc_p, macrlc_np, MACRLC_ULSCH_MAX_FRAME_INACTIVITY)->uptr;
   NR_bler_options_t *dl_bler_options = &cell->dl_bler;
-  dl_bler_options->upper = *gpd(macrlc_p, macrlc_np, MACRLC_DL_BLER_TARGET_UPPER)->dblptr;
-  dl_bler_options->lower = *gpd(macrlc_p, macrlc_np, MACRLC_DL_BLER_TARGET_LOWER)->dblptr;
   dl_bler_options->min_mcs = *gpd(macrlc_p, macrlc_np, MACRLC_DL_MIN_MCS)->u8ptr;
   dl_bler_options->max_mcs = *gpd(macrlc_p, macrlc_np, MACRLC_DL_MAX_MCS)->u8ptr;
   if (config->disable_harq)
     dl_bler_options->harq_round_max = 1;
   else
     dl_bler_options->harq_round_max = *gpd(macrlc_p, macrlc_np, MACRLC_DL_HARQ_ROUND_MAX)->u8ptr;
-  dl_bler_options->target_bler = 0.10f;
-  dl_bler_options->step_size = 0.2f;
+  dl_bler_options->target_bler = *gpd(macrlc_p, macrlc_np, MACRLC_DL_BLER_TARGET)->dblptr;
+  dl_bler_options->step_size = *gpd(macrlc_p, macrlc_np, MACRLC_DL_BLER_STEP)->dblptr;
   NR_bler_options_t *ul_bler_options = &cell->ul_bler;
-  ul_bler_options->upper = *gpd(macrlc_p, macrlc_np, MACRLC_UL_BLER_TARGET_UPPER)->dblptr;
-  ul_bler_options->lower = *gpd(macrlc_p, macrlc_np, MACRLC_UL_BLER_TARGET_LOWER)->dblptr;
   ul_bler_options->min_mcs = *gpd(macrlc_p, macrlc_np, MACRLC_UL_MIN_MCS)->u8ptr;
   ul_bler_options->max_mcs = *gpd(macrlc_p, macrlc_np, MACRLC_UL_MAX_MCS)->u8ptr;
   if (config->disable_harq)
     ul_bler_options->harq_round_max = 1;
   else
     ul_bler_options->harq_round_max = *gpd(macrlc_p, macrlc_np, MACRLC_UL_HARQ_ROUND_MAX)->u8ptr;
-  ul_bler_options->target_bler = 0.10f;
-  ul_bler_options->step_size = 0.2f;
+  ul_bler_options->target_bler = *gpd(macrlc_p, macrlc_np, MACRLC_UL_BLER_TARGET)->dblptr;
+  ul_bler_options->step_size = *gpd(macrlc_p, macrlc_np, MACRLC_UL_BLER_STEP)->dblptr;
   cell->min_grant_prb = *gpd(macrlc_p, macrlc_np, MACRLC_MIN_GRANT_PRB)->u16ptr;
   long sc_fdma = NR_PUSCH_Config__transformPrecoder_enabled;
   if (bwp->rach_ConfigCommon->choice.setup->msg3_transformPrecoder != NULL)
