@@ -43,6 +43,7 @@
 #include "common/platform_constants.h"
 #include "common/ran_context.h"
 #include "collection/linear_alloc.h"
+#include "common/cmake_defs.h"
 
 /* RRC */
 #include "NR_BCCH-BCH-Message.h"
@@ -702,6 +703,15 @@ typedef struct {
   int consecutive_count; // how many consecutive reports have selected candidate_beam_index
 } beam_hysteresis_t;
 
+typedef struct {
+  bool valid;
+  fsn_t time;
+  uint8_t num_layers;
+  uint8_t num_rx;
+  uint16_t num_prg;
+  c16_t h_srs_eff[MAX_BWP_SIZE][NR_MAX_NB_LAYERS][NB_ANTENNAS_RX];
+} nr_srs_eff_channel_info_t;
+
 /*! \brief scheduling control information set through an API */
 typedef struct {
   /// CCE index and aggregation, should be coherent with cce_list
@@ -789,6 +799,9 @@ typedef struct {
 
   /// sri, ul_ri and tpmi based on SRS
   nr_srs_feedback_t srs_feedback;
+
+  // Stores effective SRS channel information (ie., after precoding)
+  nr_srs_eff_channel_info_t srs_eff_channel_info;
 
   /// per-LC configuration
   seq_arr_t lc_config;
