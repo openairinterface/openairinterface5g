@@ -154,10 +154,6 @@ void nr_dl_mcs_select_default(const nr_cell_sched_t *cell, nr_dl_candidate_t *ca
       LOG_D(NR_MAC, "SNRx10 %d => MCS %d\n", cand->snrx10, mcs);
     }
     cand->sched_pdsch.mcs = mcs;
-    /* Persist for all candidates — BLER-based MCS ramps even for UEs the
-     * policy rejects this slot (failed CCE, no free RBs, etc.). */
-    if (!cand->is_retx)
-      cand->UE->UE_sched_ctrl.dl_bler_stats.mcs = mcs;
   }
 }
 

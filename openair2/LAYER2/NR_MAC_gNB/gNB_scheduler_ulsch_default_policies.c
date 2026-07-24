@@ -240,8 +240,6 @@ void nr_ul_mcs_select_default(const nr_cell_sched_t *cell, nr_ul_candidate_t *ca
       LOG_D(NR_MAC, "SNRx10 %d => MCS %d\n", cand->snrx10, mcs);
     }
     cand->sched_pusch.mcs = mcs;
-    if (!cand->is_retx)
-      cand->UE->UE_sched_ctrl.ul_bler_stats.mcs = mcs;
   }
 }
 
