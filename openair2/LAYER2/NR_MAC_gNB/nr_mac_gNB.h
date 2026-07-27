@@ -218,6 +218,18 @@ typedef struct {
 /// Independent of MAX_NUM_SPATIAL_STREAMS (the NFAPI per-PDU wire limit).
 #define NR_MAC_MAX_RU_ANTENNA_PORTS 64
 
+/// UL MU-MIMO scheduler options
+typedef struct {
+  /// enable the UL MU-MIMO scheduler policy
+  bool enabled;
+  /// maximum SRS channel cross-correlation of a UE pair
+  float corr_threshold;
+  /// proportional-fair weight factor of paired UEs
+  float pf_bias;
+  /// maximum age of an SRS channel estimate used for pairing
+  int srs_max_age_ms;
+} nr_ul_mu_mimo_config_t;
+
 typedef struct nr_mac_config_s {
   nr_pdsch_AntennaPorts_t pdsch_AntennaPorts;
   int pusch_AntennaPorts;
@@ -257,6 +269,7 @@ typedef struct nr_mac_config_s {
   /// Sized to the max number of physical RU antenna ports, NOT to be confused
   /// with MAX_NUM_SPATIAL_STREAMS, which bounds the per-PDU NFAPI wire field.
   uint16_t spatial_stream_index[NR_MAC_MAX_RU_ANTENNA_PORTS];
+  nr_ul_mu_mimo_config_t ul_mu_mimo;
 } nr_mac_config_t;
 
 typedef struct NR_preamble_ue {
@@ -679,6 +692,15 @@ typedef struct nr_power_control {
   bool inited; /// averages seeded by first measurement
 } nr_power_control_t;
 
+#define NR_MU_MIMO_MAX_TRACKED_PARTNERS 8
+
+typedef struct {
+  rnti_t partner_rnti;
+  /// to find the partner among the scheduling candidates without a lookup by RNTI
+  uid_t partner_uid;
+  float rho;
+} nr_mu_orthogonal_partner_t;
+
 typedef struct {
   long *aperiodic_slotOffset;
   long aperiodic_ResourceTrigger;
@@ -802,6 +824,8 @@ typedef struct {
 
   // Stores effective SRS channel information (ie., after precoding)
   nr_srs_eff_channel_info_t srs_eff_channel_info;
+  /// orthogonal UL MU-MIMO partners of the UE
+  seq_arr_t mu_orthogonal_partners;
 
   /// per-LC configuration
   seq_arr_t lc_config;
@@ -1370,6 +1394,7 @@ typedef struct nr_cell_sched_s {
   bool first_MIB;
   NR_sched_pdsch_t sib1_pdsch[MAX_NUM_OF_SSB];
   periodic_ue_sched_t periodic_srs_config;
+  int ul_mu_mimo_srs_max_age_slots;
 
   /// Dedicated UL TDA list, built from frame_structure at config time
   seq_arr_t ul_tda;

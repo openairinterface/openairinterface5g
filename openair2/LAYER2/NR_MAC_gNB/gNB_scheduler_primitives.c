@@ -2317,6 +2317,7 @@ void delete_nr_ue_data(void *p)
   reset_periodic_info(UE, &UE->pcell->periodic_srs_config, UE->sched_srs.periodic_sched.periodic_offset);
   NR_UE_sched_ctrl_t *sched_ctrl = &UE->UE_sched_ctrl;
   seq_arr_free(&sched_ctrl->lc_config, NULL);
+  seq_arr_free(&sched_ctrl->mu_orthogonal_partners, NULL);
   id_list_free(&sched_ctrl->available_dl_harq);
   id_list_free(&sched_ctrl->feedback_dl_harq);
   id_list_free(&sched_ctrl->retrans_dl_harq);
@@ -2916,6 +2917,7 @@ NR_UE_info_t *get_new_nr_ue_inst(uid_allocator_t *uia, rnti_t rnti, NR_CellGroup
 
   // initialize LCID structure
   seq_arr_init(&sched_ctrl->lc_config, sizeof(nr_lc_config_t));
+  seq_arr_init(&sched_ctrl->mu_orthogonal_partners, sizeof(nr_mu_orthogonal_partner_t));
 
   // Register gNB-side RLF handler for UE context release on persistent link failure
   nr_rlc_set_rlf_handler(UE->rnti, gnb_rlf_handler);
