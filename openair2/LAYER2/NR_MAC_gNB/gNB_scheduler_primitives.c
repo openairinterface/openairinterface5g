@@ -2950,6 +2950,7 @@ NR_UE_info_t *remove_connected_nr_ue(NR_UEs_t *UEs, rnti_t rnti)
   seq_arr_erase(&UEs->connected_ues_list, el.it);
   DevAssert(rc == HASH_TABLE_OK);
   DevAssert(data != NULL);
+  nr_mu_invalidate_pair_cache(UEs, rnti);
   return data;
 }
 

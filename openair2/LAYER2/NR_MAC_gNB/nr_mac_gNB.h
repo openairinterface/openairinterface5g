@@ -1172,6 +1172,13 @@ struct nr_ul_candidate {
   int priority; ///< LC priority from first DRB (0 if none)
   nssai_t nssai; ///< slice/service type/differentiator from first DRB
   int beam_index;
+  /// UL MU-MIMO partner planned by the pairing, NULL if none
+  nr_ul_candidate_t *mu_planned_partner;
+  /// UL MU-MIMO partner co-scheduled on the same RBs, NULL if none
+  nr_ul_candidate_t *mu_cosched_partner;
+  /// FAPI group of the PUSCHs of a co-scheduled pair, once the first of the two is in UL_TTI.request
+  nfapi_nr_ul_tti_request_number_of_groups_t *fapi_group;
+  float mu_pf_bias;
 
   /* ── Power control (set by collect, read-only after) ─────────────────────── */
   int ph; ///< power headroom

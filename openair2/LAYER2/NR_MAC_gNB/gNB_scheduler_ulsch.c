@@ -1771,6 +1771,9 @@ void handle_nr_srs_measurements(gNB_MAC_INST *nrmac,
 
       sprintf(stats->srs_stats, "UL-RI %d, TPMI %d", sched_ctrl->srs_feedback.ul_ri + 1, sched_ctrl->srs_feedback.tpmi);
 
+      if (!cell->radio_config.ul_mu_mimo.enabled)
+        break;
+
       const uint8_t ul_ri = sched_ctrl->srs_feedback.ul_ri;
       const int nrOfLayers = ul_ri + 1;
       const uint16_t num_rx = nr_srs_channel_iq_matrix.num_gnb_antenna_elements;
@@ -1798,6 +1801,8 @@ void handle_nr_srs_measurements(gNB_MAC_INST *nrmac,
       srs_eff->num_rx = num_rx;
       srs_eff->num_prg = num_prgs;
       srs_eff->valid = true;
+
+      nr_mu_update_pair_cache(nrmac, cell, UE);
       break;
     }
 
@@ -2205,6 +2210,20 @@ static int apply_ul_retransmission(gNB_MAC_INST *nrmac,
   return new_sched.rbSize;
 }
 
+/* Puts the PUSCH at pdu_idx of req in the FAPI group of a co-scheduled pair: the first PUSCH of the pair creates
+ * it. The other PUSCHs get a group of their own in nr_fill_pusch_fapi_groups(). */
+static void nr_fill_mu_mimo_pusch_fapi_group(nfapi_nr_ul_tti_request_t *req, const nr_ul_candidate_t *cand, int pdu_idx)
+{
+  nfapi_nr_ul_tti_request_number_of_groups_t *group = cand->fapi_group;
+  if (!group) {
+    AssertFatal(req->n_group < sizeofArray(req->groups_list), "too many PUSCH groups in UL_TTI.request\n");
+    group = &req->groups_list[req->n_group++];
+    group->n_ue = 0;
+    cand->mu_cosched_partner->fapi_group = group;
+  }
+  group->ue_list[group->n_ue++].pdu_idx = pdu_idx;
+}
+
 /* Apply a new-transmission allocation. Starts from cand->sched_pusch (mcs, rbStart,
  * rbSize, nrOfLayers already set by pipeline stages), fills remaining fields (R, Qm,
  * tb_size, dmrs_info, bwp_info), calls post_process_ulsch, marks VRB map.
@@ -2433,6 +2452,9 @@ static int nr_ul_schedule(gNB_MAC_INST *nrmac,
                                             sched_slot);
     } else {
       uint16_t cand_slbitmap = SL_to_bitmap(cand->sched_pusch.tda_info.startSymbolIndex, cand->sched_pusch.tda_info.nrOfSymbols);
+      const int req_index = ul_buffer_index(sched_frame, sched_slot, slots_per_frame, cell->UL_tti_req_ahead_size);
+      nfapi_nr_ul_tti_request_t *ul_tti_req = &cell->UL_tti_req_ahead[req_index];
+      const int pusch_pdu_idx = ul_tti_req->n_pdus;
       rbSize_used = apply_ul_new_transmission(nrmac,
                                               cell,
                                               pp_pusch,
@@ -2445,6 +2467,8 @@ static int nr_ul_schedule(gNB_MAC_INST *nrmac,
                                               bi,
                                               sched_frame,
                                               sched_slot);
+      if (cand->mu_cosched_partner)
+        nr_fill_mu_mimo_pusch_fapi_group(ul_tti_req, cand, pusch_pdu_idx);
     }
 
 
