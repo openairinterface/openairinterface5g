@@ -610,13 +610,12 @@ typedef struct NR_UE_harq {
 
 //! fixme : need to enhace for the multiple TB CQI report
 
-typedef struct NR_bler_stats {
-  // for OLLA
+typedef struct olla_stats {
   int snrx10_equiv;
   float delta_olla;
   int acks;
   int nacks;
-} NR_bler_stats_t;
+} olla_stats_t;
 
 //
 /*! As per spec 38.214 section 5.2.1.4.2
@@ -801,8 +800,8 @@ typedef struct {
   mac_rlc_status_resp_t rlc_status[NR_MAX_NUM_LCID];
 
   /// Estimation of HARQ from BLER
-  NR_bler_stats_t dl_bler_stats;
-  NR_bler_stats_t ul_bler_stats;
+  olla_stats_t dl_olla_stats;
+  olla_stats_t ul_olla_stats;
 
   uint16_t ta_frame;
   int16_t ta_update;

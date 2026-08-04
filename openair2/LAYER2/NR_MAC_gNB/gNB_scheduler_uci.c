@@ -615,16 +615,16 @@ static void handle_dl_harq(nr_cell_sched_t *cell, NR_UE_info_t * UE, int8_t harq
       harq->sched_pdsch.action(cell, UE);
     finish_nr_dl_harq(sched_ctrl, harq_pid);
     if (harq->round == 0)
-      olla_ack(&cell->dl_bler, &sched_ctrl->dl_bler_stats);
+      olla_ack(&cell->dl_bler, &sched_ctrl->dl_olla_stats);
   } else if (harq->round >= harq_round_max - 1) {
     abort_nr_dl_harq(UE, harq_pid);
     LOG_D(NR_MAC, "retransmission error for UE %04x (total %"PRIu64")\n", UE->rnti, UE->mac_stats.dl.errors);
-    olla_nack(&cell->dl_bler, &sched_ctrl->dl_bler_stats);
+    olla_nack(&cell->dl_bler, &sched_ctrl->dl_olla_stats);
   } else {
     LOG_D(PHY,"NACK for: pid %d, ue %04x\n",harq_pid, UE->rnti);
     id_list_push_back(&sched_ctrl->retrans_dl_harq, harq_pid);
     harq->round++;
-    olla_nack(&cell->dl_bler, &sched_ctrl->dl_bler_stats);
+    olla_nack(&cell->dl_bler, &sched_ctrl->dl_olla_stats);
   }
 }
 
@@ -754,7 +754,7 @@ static bool evaluate_sinr_report(nr_cell_sched_t *cell,
   LOG_D(MAC, "Reported SSB-SINRx10 = %d\n", sinr_report->r[0].SINRx10);
   int snrx10 = sinr_report->r[0].SINRx10;
   bool force = cell->radio_config.disable_harq; // if no HARQ, link adaptation has only this
-  olla_set_snr(&cell->dl_bler, snrx10, &sched_ctrl->dl_bler_stats, force);
+  olla_set_snr(&cell->dl_bler, snrx10, &sched_ctrl->dl_olla_stats, force);
 
   for (RSRP_report_t *r = sinr_report->r; r < sinr_report->r + sinr_report->nb; r++)
     if (r->resource_id < MAX_NUM_OF_SSB)
@@ -935,7 +935,7 @@ static void evaluate_cqi_report(nr_cell_sched_t *cell,
   const int mcs = get_mcs_from_cqi(mcs_table, cqi_Table, cqi_idx);
   const int snrx10 = get_snrx10_from_mcs(mcs_table, mcs, ri+1); // assume all layers were used
   bool force = cell->radio_config.disable_harq; // if no HARQ, link adaptation has only this
-  olla_set_snr(&cell->dl_bler, snrx10, &sched_ctrl->dl_bler_stats, force);
+  olla_set_snr(&cell->dl_bler, snrx10, &sched_ctrl->dl_olla_stats, force);
 
   LOG_D(MAC, "Reported CQI %d => MCS %d, SNRx10 %d\n", temp_cqi, mcs, snrx10);
 }
