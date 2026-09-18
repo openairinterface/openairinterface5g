@@ -155,7 +155,7 @@ void gNB_I0_measurements(PHY_VARS_gNB *gNB, int slot, int first_symb, int num_sy
       }
     } //rb
   } // symb
-  int nb_rb=0;
+
   int32_t n0_subband_tot_perANT[frame_parms->nb_antennas_rx];
   memset(n0_subband_tot_perANT, 0, sizeof(n0_subband_tot_perANT));
 
@@ -167,25 +167,33 @@ void gNB_I0_measurements(PHY_VARS_gNB *gNB, int slot, int first_symb, int num_sy
               frame_parms->N_RB_UL,
               false);
 
-  for (int rb = 0 ; rb<frame_parms->N_RB_UL;rb++) {
-    int32_t n0_subband_tot_perPRB=0;
-    if (nb_symb[rb] > 0) {
-      for (int aarx = 0; aarx < frame_parms->nb_antennas_rx; aarx++) {
-        tmp_n0_subband[aarx][rb] /= nb_symb[rb];
-        // Initialize n0_subband_power from the first measurement before EMA
-        if (init_meas)
-          n0_subband_power[aarx][rb] = tmp_n0_subband[aarx][rb];
-        // apply exponential moving average to smooth noise measurements
-        n0_subband_power[aarx][rb] = 0.9 * n0_subband_power[aarx][rb] + 0.1 * tmp_n0_subband[aarx][rb];
-        n0_subband_tot_perPRB += n0_subband_power[aarx][rb];
-        n0_subband_tot_perANT[aarx] += n0_subband_power[aarx][rb];
-      }
-      n0_subband_tot_perPRB /= frame_parms->nb_antennas_rx;
-      measurements->n0_subband_power_tot_dB[rb] = dB_fixed(n0_subband_tot_perPRB);
-      LOG_D(NR_PHY,"n0_subband_power_tot_dB[%d] => %d, over %d symbols\n",rb,measurements->n0_subband_power_tot_dB[rb],nb_symb[rb]);
-      nb_rb++;
+  int32_t n0_subband_tot_perPRB [frame_parms->N_RB_UL];
+  memset(n0_subband_tot_perPRB, 0, sizeof(n0_subband_tot_perPRB));
+  for (int aarx = 0; aarx < frame_parms->nb_antennas_rx; aarx++) {
+    for (int rb = 0; rb < frame_parms->N_RB_UL; rb++) {
+      if (nb_symb[rb] == 0)
+        continue;
+
+      tmp_n0_subband[aarx][rb] /= nb_symb[rb];
+      // Initialize n0_subband_power from the first measurement before EMA
+      if (init_meas)
+        n0_subband_power[aarx][rb] = tmp_n0_subband[aarx][rb];
+      // apply exponential moving average to smooth noise measurements
+      n0_subband_power[aarx][rb] = 0.9 * n0_subband_power[aarx][rb] + 0.1 * tmp_n0_subband[aarx][rb];
+      n0_subband_tot_perPRB[rb] += n0_subband_power[aarx][rb];
+      n0_subband_tot_perANT[aarx] += n0_subband_power[aarx][rb];
     }
   }
+
+  int nb_rb = 0;
+  for (int rb = 0; rb < frame_parms->N_RB_UL; rb++) {
+    if (nb_symb[rb] == 0)
+      continue;
+    n0_subband_tot_perPRB[rb] /= frame_parms->nb_antennas_rx;
+    measurements->n0_subband_power_tot_dB[rb] = dB_fixed(n0_subband_tot_perPRB[rb]);
+    nb_rb++;
+  }
+
   if (nb_rb>0) {
     int64_t n0_subband_tot = 0;
     for (int aarx = 0; aarx < frame_parms->nb_antennas_rx; aarx++) {
