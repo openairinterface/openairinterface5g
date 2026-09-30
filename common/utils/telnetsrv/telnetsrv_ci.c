@@ -462,6 +462,19 @@ static int set_pusch_target_snr(char *buf, int debug, telnet_printfunc_t prnt)
   return 0;
 }
 
+// UL MU-MIMO co-scheduling events of each connected UE: an event counts for both UEs of the pair
+static int get_ul_mu_mimo_cosched(char *buf, int debug, telnet_printfunc_t prnt)
+{
+  UNUSED(buf);
+  UNUSED(debug);
+  gNB_MAC_INST *nrmac = RC.nrmac[0];
+  NR_SCHED_LOCK(&nrmac->sched_lock);
+  FOR_EACH_CONNECTED_UE (&nrmac->UE_info, UE)
+    prnt("UE %04x ul_mu_mimo_cosched %u\n", UE->rnti, UE->mac_stats.mu_coscheduled);
+  NR_SCHED_UNLOCK(&nrmac->sched_lock);
+  return 0;
+}
+
 static telnetshell_cmddef_t cicmds[] = {
     {"get_single_rnti", "", get_single_rnti},
     {"force_reestab", "[rnti(hex,opt)]", trigger_reestab},
@@ -477,6 +490,7 @@ static telnetshell_cmddef_t cicmds[] = {
     {"trigger_n2_ho", "[neighbour_pci(uint32_t),ueId(uint32_t)]", rrc_gNB_trigger_n2_ho},
     {"trigger_xn_ho", "[neighbour_pci(uint32_t),ueId(uint32_t)]", rrc_gNB_trigger_xn_ho},
     {"set_pusch_target_snr", "[somelongSNR(dec)]", set_pusch_target_snr},
+    {"get_ul_mu_mimo_cosched", "", get_ul_mu_mimo_cosched},
     {"pdu_session_release", "[gNB_ue_ngap_id(int,opt)]", trigger_ngap_pdu_session_release},
     {"", "", NULL},
 };

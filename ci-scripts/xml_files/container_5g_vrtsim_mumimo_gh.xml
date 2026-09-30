@@ -1,0 +1,119 @@
+<!-- SPDX-License-Identifier: LicenseRef-CSSL-1.0 -->
+<testCaseList>
+  <htmlTabName>UL MU-MIMO gNB vrtsim + CIRDB</htmlTabName>
+
+  <testCase>
+    <class>Pull_Local_Registry</class>
+    <desc>Pull Images from Local Registry</desc>
+    <node>localhost</node>
+    <images>oai-gnb oai-nr-ue</images>
+    <tag_prefix>arm_</tag_prefix>
+  </testCase>
+
+  <testCase>
+    <class>Create_Workspace</class>
+    <desc>Create new Workspace</desc>
+    <node>localhost</node>
+  </testCase>
+
+  <testCase>
+    <class>Deploy_Object</class>
+    <desc>Deploy OAI 5G CoreNetwork</desc>
+    <node>localhost</node>
+    <yaml_path>ci-scripts/yaml_files/5g_vrtsim_mumimo</yaml_path>
+    <services>mysql oai-amf oai-smf oai-upf oai-ext-dn</services>
+  </testCase>
+
+  <testCase>
+    <class>Deploy_Object</class>
+    <desc>Deploy OAI 5G gNB (UL MU-MIMO) + UE RF sim SA</desc>
+    <node>localhost</node>
+    <yaml_path>ci-scripts/yaml_files/5g_vrtsim_mumimo</yaml_path>
+    <services>oai-gnb oai-nr-ue0 oai-nr-ue1</services>
+  </testCase>
+
+  <testCase>
+    <class>Attach_UE</class>
+    <desc>Attach OAI UE 1 and 2 (Wait for IP)</desc>
+    <id>rfsim5g_ue rfsim5g_ue2</id>
+    <node>localhost</node>
+  </testCase>
+
+  <testCase>
+    <class>Ping</class>
+    <desc>Ping ext-dn from UE 1 and 2</desc>
+    <id>rfsim5g_ue rfsim5g_ue2</id>
+    <node>localhost</node>
+    <svr_id>rfsim5g_ext_dn</svr_id>
+    <svr_node>localhost</svr_node>
+    <ping_args>-c 20 -i 0.25</ping_args>
+    <ping_packetloss_threshold>5</ping_packetloss_threshold>
+  </testCase>
+
+  <testCase>
+    <class>Iperf</class>
+    <desc>Iperf UE 1+2 concurrent (DL/2Mbps per UE/UDP)(20 sec)</desc>
+    <iperf_args>-u -b 4M -t 20 -R</iperf_args>
+    <id>rfsim5g_ue rfsim5g_ue2</id>
+    <node>localhost</node>
+    <svr_id>rfsim5g_ext_dn</svr_id>
+    <svr_node>localhost</svr_node>
+    <iperf_profile>balanced</iperf_profile>
+    <iperf_packetloss_threshold>5</iperf_packetloss_threshold>
+    <iperf_bitrate_threshold>90</iperf_bitrate_threshold>
+  </testCase>
+
+  <!-- Both UEs push UL UDP traffic concurrently (Iperf's <id> list runs one
+       thread per UE), offered slightly above the cell capacity (~6.2 Mbps per
+       UE at vrtsim.timescale 0.2) so the cell runs at full load and the
+       scheduler has to SRS-pair and co-schedule them to carry it. Far more
+       would delay iperf3's control connection behind the queued data until
+       the receiver report fails. 120 s at vrtsim.timescale 0.2 stays within
+       the 40 s of CIRDB snapshots. -->
+  <testCase>
+    <class>Iperf</class>
+    <desc>Iperf UE 1+2 concurrent (UL/6.5Mbps per UE/UDP)(120 sec)</desc>
+    <iperf_args>-u -b 13M -t 120</iperf_args>
+    <id>rfsim5g_ue rfsim5g_ue2</id>
+    <node>localhost</node>
+    <svr_id>rfsim5g_ext_dn</svr_id>
+    <svr_node>localhost</svr_node>
+    <iperf_profile>balanced</iperf_profile>
+    <iperf_packetloss_threshold>10</iperf_packetloss_threshold>
+    <iperf_bitrate_threshold>90</iperf_bitrate_threshold>
+  </testCase>
+
+  <!-- Throughput passing doesn't by itself prove the UEs were ever actually
+       paired onto shared resources: ordinary per-UE PF scheduling could hit
+       the same numbers. This reads the per-UE count of UL MU-MIMO
+       co-scheduling events from the gNB telnet server for a healthy, repeated
+       count, not just a single lucky pairing. The minimum scales with the
+       traffic duration and vrtsim.timescale above. -->
+  <testCase>
+    <class>Custom_Script</class>
+    <desc>Check UL MU-MIMO co-scheduling events occurred</desc>
+    <node>localhost</node>
+    <script>scripts/check_mu_mimo_coscheduling.sh</script>
+    <options>192.168.71.140 9000</options>
+  </testCase>
+
+  <testCase>
+    <class>Undeploy_Object</class>
+    <always_exec>true</always_exec>
+    <desc>Undeploy all OAI 5G stack</desc>
+    <node>localhost</node>
+    <yaml_path>ci-scripts/yaml_files/5g_vrtsim_mumimo</yaml_path>
+    <analysis>
+      <services>oai-gnb=EndsWithBye oai-nr-ue0 oai-nr-ue1</services>
+    </analysis>
+  </testCase>
+
+  <testCase>
+    <class>Clean_Test_Server_Images</class>
+    <always_exec>true</always_exec>
+    <desc>Clean Test Images on Test Server</desc>
+    <node>localhost</node>
+    <images>oai-gnb oai-nr-ue</images>
+  </testCase>
+
+</testCaseList>
