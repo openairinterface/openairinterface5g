@@ -174,7 +174,7 @@ static int get_ulsyncvalidityduration_timer_value(NR_NTN_Config_r17_t *ntncfg)
   return retval;
 }
 
-static void get_epochtime_from_sib19scheduling(NR_UE_RRC_SI_INFO *SI_info, int *frame, int *subframe)
+static void get_epochtime_from_sib19scheduling(const NR_UE_RRC_SI_INFO *SI_info, int *frame, int *subframe, int scs)
 {
   // TS 38.331 section 5.2.2.3.2
   // SI-window starts at the slot #a, where a = x mod N
@@ -182,7 +182,7 @@ static void get_epochtime_from_sib19scheduling(NR_UE_RRC_SI_INFO *SI_info, int *
   // N is the number of slots in a radio frame
   int wl_slots = 5 << SI_info->si_windowlength;
   int x = (SI_info->sib19_windowposition - 1) * wl_slots;
-  int slots_per_subframe = 1 << SI_info->scs;
+  int slots_per_subframe = 1 << scs;
   int N = slots_per_subframe * 10;
   int slot_end_sib19_window = (x % N) + wl_slots;
 
@@ -205,7 +205,11 @@ static void get_epochtime_from_sib19scheduling(NR_UE_RRC_SI_INFO *SI_info, int *
         slot);
 }
 
-static int eval_epoch_time(NR_UE_RRC_SI_INFO *SI_info, NR_NTN_Config_r17_t *ntncfg, int frame, bool is_targetcell)
+static int eval_epoch_time(const NR_UE_RRC_INST_t *rrc,
+                           const NR_UE_RRC_SI_INFO *SI_info,
+                           NR_NTN_Config_r17_t *ntncfg,
+                           int frame,
+                           bool is_targetcell)
 {
   int epoch_frame = 0, epoch_subframe = 0;
   int diff_frames = 0;
@@ -218,7 +222,7 @@ static int eval_epoch_time(NR_UE_RRC_SI_INFO *SI_info, NR_NTN_Config_r17_t *ntnc
     // If no EPOCH time is sent, epochtime points to SIB19 window end slot in the current scheduling window
     epoch_frame = frame;
     epoch_subframe = 0;
-    get_epochtime_from_sib19scheduling(SI_info, &epoch_frame, &epoch_subframe);
+    get_epochtime_from_sib19scheduling(SI_info, &epoch_frame, &epoch_subframe, rrc->cell_info.scs);
     // Adding epochTime IE in SIB19, later MAC will use it.
     ntncfg->epochTime_r17 = CALLOC(1, sizeof(NR_EpochTime_r17_t));
     ntncfg->epochTime_r17->sfn_r17 = epoch_frame;
@@ -264,7 +268,7 @@ static void nr_rrc_process_ntnconfig(NR_UE_RRC_INST_t *rrc, NR_UE_RRC_SI_INFO *S
 {
   SI_info->SInfo_r17.sib19_validity = true;
   // Check if Epochtime is sent or not
-  int diff_frames = eval_epoch_time(SI_info, ntncfg, frame, is_targetcell);
+  int diff_frames = eval_epoch_time(rrc, SI_info, ntncfg, frame, is_targetcell);
 
   if (ntncfg->ntn_UlSyncValidityDuration_r17) { // ulsyncvalidity duration configured
     int val430_ms = 0, sib19_timer_ms = 0;
@@ -532,7 +536,7 @@ static bool nr_rrc_process_sib1(NR_UE_RRC_INST_t *rrc, NR_UE_RRC_SI_INFO *SI_inf
 
   /* Extract 36-bit NR Cell Identity */
   const NR_CellIdentity_t *ci = &plmn_info->cellIdentity;
-  rrc->cell_identity = BIT_STRING_to_uint64(ci);
+  rrc->cell_info.cell_identity = BIT_STRING_to_uint64(ci);
 
   nr_timer_start(&SI_info->sib1_timer);
   SI_info->sib1_validity = true;
@@ -550,7 +554,7 @@ static bool nr_rrc_process_sib1(NR_UE_RRC_INST_t *rrc, NR_UE_RRC_SI_INFO *SI_inf
   }
 
   AssertFatal(sib1->servingCellConfigCommon, "configuration issue in SIB1\n");
-  SI_info->scs = sib1->servingCellConfigCommon->downlinkConfigCommon.initialDownlinkBWP.genericParameters.subcarrierSpacing;
+  rrc->cell_info.scs = sib1->servingCellConfigCommon->downlinkConfigCommon.initialDownlinkBWP.genericParameters.subcarrierSpacing;
   SI_info->si_windowlength = (sib1->si_SchedulingInfo) ? sib1->si_SchedulingInfo->si_WindowLength : 0;
   // configure default SI
   nr_rrc_configure_default_SI(SI_info, sib1->si_SchedulingInfo, si_SchedInfo_v1700);
@@ -680,14 +684,14 @@ static void nr_derive_kgnb_vertical(const uint16_t pci,
 static void nr_update_kgnb_from_ncc(NR_UE_RRC_INST_t *rrc, const uint8_t kamf[SECURITY_KEY_LEN], int8_t received_ncc)
 {
   const uint64_t original_nhcc = rrc->nhcc;
-
+  rrc_cell_info_t *info = &rrc->cell_info;
   if (received_ncc == original_nhcc) {
     // NCC values match: use horizontal derivation from currently active KgNB
     // Per TS 33.501 6.9.2.3.4: "derive the KNG-RAN* from the currently active KgNB"
     // This applies regardless of NCC being 0 or >0. For a fixed NCC level, we stay
     // within that level using horizontal derivations.
     RRCLOG_D("NCC values match (%d), using horizontal derivation\n", received_ncc);
-    nr_derive_kgnb_horizontal(rrc->phyCellID, rrc->arfcn_ssb, rrc->kgnb);
+    nr_derive_kgnb_horizontal(info->phyCellID, info->arfcn_ssb, rrc->kgnb);
   } else if (received_ncc < original_nhcc) {
     // Note: According to spec, NCC should only increase. If received_ncc < original_nhcc,
     // this is an error condition, but we handle it gracefully.
@@ -703,7 +707,7 @@ static void nr_update_kgnb_from_ncc(NR_UE_RRC_INST_t *rrc, const uint8_t kamf[SE
     // After synchronization, derive KNG-RAN* from synchronized NH (vertical derivation)
     // per 33.501 6.9.2.3.4: "When the NCC values match, the UE shall compute the K NG-RAN *
     // from the synchronized NH parameter"
-    nr_derive_kgnb_vertical(rrc->phyCellID, rrc->arfcn_ssb, rrc->kgnb, rrc->nh);
+    nr_derive_kgnb_vertical(info->phyCellID, info->arfcn_ssb, rrc->kgnb, rrc->nh);
   }
 }
 
@@ -1056,7 +1060,7 @@ static void nr_rrc_process_reconfigurationWithSync(NR_UE_RRC_INST_t *rrc,
   nr_rrc_clear_ho_source(rrc);
   if (rrc->as_security_activated) {
     rrc->ho_source.valid = true;
-    rrc->ho_source.phyCellID = rrc->phyCellID;
+    rrc->ho_source.phyCellID = rrc->cell_info.phyCellID;
     rrc->ho_source.rnti = rrc->rnti;
     memcpy(rrc->ho_source.kgnb, rrc->kgnb, sizeof(rrc->ho_source.kgnb));
     memcpy(rrc->ho_source.nh, rrc->nh, sizeof(rrc->ho_source.nh));
@@ -1080,15 +1084,15 @@ static void nr_rrc_process_reconfigurationWithSync(NR_UE_RRC_INST_t *rrc,
        to be one on the SSB frequency indicated by the frequencyInfoDL */
     const NR_DownlinkConfigCommon_t *dcc = reconfigurationWithSync->spCellConfigCommon->downlinkConfigCommon;
     if (dcc && dcc->frequencyInfoDL && dcc->frequencyInfoDL->absoluteFrequencySSB) {
-      rrc->arfcn_ssb = *dcc->frequencyInfoDL->absoluteFrequencySSB;
-      RRCLOG_I("updated ARFCN_SSB=%ld\n", rrc->arfcn_ssb);
+      rrc->cell_info.arfcn_ssb = *dcc->frequencyInfoDL->absoluteFrequencySSB;
+      RRCLOG_I("updated ARFCN_SSB=%ld\n", rrc->cell_info.arfcn_ssb);
     }
 
     // consider the target SpCell to be one with a physical cell identity indicated by the physCellId
     if (!reconfigurationWithSync->spCellConfigCommon->physCellId)
       RRCLOG_E("physCellId absent but should be mandatory present upon cell change and cell addition\n");
     else
-      rrc->phyCellID = *reconfigurationWithSync->spCellConfigCommon->physCellId;
+      rrc->cell_info.phyCellID = *reconfigurationWithSync->spCellConfigCommon->physCellId;
   }
 
   NR_UE_Timers_Constants_t *tac = &rrc->timers_and_constants;
@@ -1873,7 +1877,13 @@ static void nr_rrc_ue_process_rrcReconfiguration(NR_UE_RRC_INST_t *rrc, int gNB_
         RRCLOG_I("RRCReconfiguration includes Measurement Configuration\n");
         nr_neighbor_cell_info_t neighbor_cells[NUMBER_OF_NEIGHBORING_CELLS_MAX];
         int num_neighbors = 0;
-        nr_rrc_ue_process_measConfig(rrcNB, ie->measConfig, &rrc->timers_and_constants, neighbor_cells, &num_neighbors, NUMBER_OF_NEIGHBORING_CELLS_MAX, rrc->phyCellID);
+        nr_rrc_ue_process_measConfig(rrcNB,
+                                     ie->measConfig,
+                                     &rrc->timers_and_constants,
+                                     neighbor_cells,
+                                     &num_neighbors,
+                                     NUMBER_OF_NEIGHBORING_CELLS_MAX,
+                                     rrc->cell_info.phyCellID);
         if (num_neighbors > 0) {
           nr_rrc_mac_config_req_meas(rrc->ue_id, neighbor_cells, num_neighbors);
         }
@@ -1973,6 +1983,7 @@ NR_UE_RRC_INST_t* nr_rrc_init_ue(char* uecap_file, int instance_id, int num_ant_
   /* 5G-S-TMSI starts unset (sentinel UINT64_MAX). NAS_5GMM_IND populates it on registration */
   rrc->fiveG_S_TMSI = UINT64_MAX;
   rrc->access_barred = false;
+  rrc->cell_info.nr_band = get_softmodem_params()->band;
 
   FILE *f = NULL;
   if (uecap_file) {
@@ -2155,18 +2166,19 @@ static void nr_rrc_ue_decode_NR_BCCH_BCH_Message(NR_UE_RRC_INST_t *rrc,
                                                  uint8_t *const bufferP,
                                                  const uint8_t buffer_len)
 {
+  rrc_cell_info_t *info = &rrc->cell_info;
   // MIB received on the target cell. Now process target ntncfg once new timing is received.
-  if (phycellid == rrc->phyCellID && rrc->target_ntncfg) {
+  if (phycellid == info->phyCellID && rrc->target_ntncfg) {
     rrc->process_target_ntncfg = true;
   }
 
   NR_BCCH_BCH_Message_t *bcch_message = NULL;
-  const bool cell_changed = rrc->phyCellID != phycellid || rrc->arfcn_ssb != ssb_arfcn;
+  const bool cell_changed = info->phyCellID != phycellid || info->arfcn_ssb != ssb_arfcn;
   if (cell_changed) {
-    RRCLOG_I("BCCH update: phyCellID %d->%u, arfcn_ssb %ld->%ld\n", rrc->phyCellID, phycellid, rrc->arfcn_ssb, ssb_arfcn);
+    RRCLOG_I("BCCH update: phyCellID %d->%u, arfcn_ssb %ld->%ld\n", info->phyCellID, phycellid, info->arfcn_ssb, ssb_arfcn);
   }
-  rrc->phyCellID = phycellid;
-  rrc->arfcn_ssb = ssb_arfcn;
+  info->phyCellID = phycellid;
+  info->arfcn_ssb = ssb_arfcn;
 
   asn_dec_rval_t dec_rval = uper_decode_complete(NULL,
                                                  &asn_DEF_NR_BCCH_BCH_Message,
@@ -2243,7 +2255,7 @@ static void nr_rrc_ue_prepare_RRCReestablishmentRequest(NR_UE_RRC_INST_t *rrc)
   uint16_t short_mac_i = nr_derive_short_mac_i(rrc->integrityProtAlgorithm,
                                                rrc->kgnb,
                                                rrc->reestab_source_pci,
-                                               rrc->cell_identity,
+                                               rrc->cell_info.cell_identity,
                                                rrc->reestab_source_crnti);
 
   int buf_size = do_RRCReestablishmentRequest(buffer, rrc->reestablishment_cause, rrc->reestab_source_pci, rrc->reestab_source_crnti, short_mac_i);
@@ -3681,7 +3693,7 @@ void nr_rrc_ue_process_sidelink_radioResourceConfig(NR_SetupRelease_SL_ConfigDed
 static void nr_rrc_initiate_rrcReestablishment(NR_UE_RRC_INST_t *rrc, NR_ReestablishmentCause_t cause)
 {
   rrc->reestablishment_cause = cause;
-  rrc->reestab_source_pci = rrc->phyCellID;
+  rrc->reestab_source_pci = rrc->cell_info.phyCellID;
   rrc->reestab_source_crnti = rrc->rnti;
 
   NR_UE_Timers_Constants_t *timers = &rrc->timers_and_constants;
@@ -3798,7 +3810,7 @@ void handle_t304_expiry(NR_UE_RRC_INST_t *rrc)
   nr_rrc_send_msg_to_mac(rrc, &rrc_msg);
 
   if (rrc->ho_source.valid) {
-    rrc->phyCellID = rrc->ho_source.phyCellID;
+    rrc->cell_info.phyCellID = rrc->ho_source.phyCellID;
     rrc->rnti = rrc->ho_source.rnti;
     memcpy(rrc->kgnb, rrc->ho_source.kgnb, sizeof(rrc->kgnb));
     memcpy(rrc->nh, rrc->ho_source.nh, sizeof(rrc->nh));
