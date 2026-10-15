@@ -849,6 +849,7 @@ typedef struct {
   /// orthogonal UL MU-MIMO partners of the UE
   seq_arr_t mu_orthogonal_partners;
 
+  NR_timer_t aperiodic_csirep_trigger;
   /// per-LC configuration
   seq_arr_t lc_config;
 
