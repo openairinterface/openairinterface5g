@@ -16,7 +16,11 @@ FROM ran-build:latest AS lte-ue-build
 FROM quay.io/centos/centos:stream10 AS oai-lte-ue
 ENV TZ=Europe/Paris
 
-RUN dnf update -y && \
+# EPEL: grpc-cpp; crb: protobuf-compiler (libprotoc), a dependency of grpc-cpp
+RUN dnf install -y https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm && \
+    dnf install -y 'dnf-command(config-manager)' && \
+    dnf config-manager --set-enabled crb && \
+    dnf update -y && \
     dnf install -y \
         lksctp-tools \
         procps-ng \
@@ -28,7 +32,10 @@ RUN dnf update -y && \
         python3-pip \
         iproute \
         net-tools \
-        iputils && \
+        iputils \
+        # grpc/protobuf runtime of libuhd >= 4.11
+        grpc-cpp && \
+    dnf clean all && \
     pip3 install six && \
     pip3 install requests && \
     echo "/usr/local/lib" > /etc/ld.so.conf.d/local-lib.conf && \
@@ -73,7 +80,7 @@ COPY --from=lte-ue-base \
 
 # Now we are copying from builder-image the UHD files.
 COPY --from=lte-ue-base /usr/local/bin/uhd_find_devices /usr/local/bin
-COPY --from=lte-ue-base /usr/local/lib64/libuhd.so.4.8.0 /usr/local/lib64
+COPY --from=lte-ue-base /usr/local/lib64/libuhd.so.4.11.0 /usr/local/lib64
 COPY --from=lte-ue-base /usr/local/lib64/uhd/utils/uhd_images_downloader.py /opt/oai-lte-ue/bin
 
 WORKDIR /usr/local/share/uhd/rfnoc
@@ -91,7 +98,7 @@ RUN /bin/bash -c "ln -s /usr/local/lib/liboai_usrpdevif.so /usr/local/lib/liboai
         /usr/local/lib/libparams_libconfig.so \
         /usr/local/lib/libdfts.so \
         /usr/local/lib/libtelnetsrv.so \
-        /usr/local/lib64/libuhd.so.4.8.0
+        /usr/local/lib64/libuhd.so.4.11.0
 
 WORKDIR /opt/oai-lte-ue
 COPY --from=lte-ue-base /tini /tini
