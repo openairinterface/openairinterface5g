@@ -1489,7 +1489,7 @@ int phy_procedures_gNB_uespec_RX(PHY_VARS_gNB *gNB,
   int n_srs = spsc_q_get_while(&gNB->srs_queue, get_current_srs, &now, srs, sizeof(*srs), MAX_NUM_NR_SRS_PDUS);
 
   LOG_D(PHY,"phy_procedures_gNB_uespec_RX frame %d, slot %d\n",frame_rx,slot_rx);
-  int slot_type = nr_slot_select(&gNB->gNB_config, frame_rx, slot_rx);
+  nr_slot_type_t slot_type = nr_slot_select(&gNB->gNB_config, frame_rx, slot_rx);
   START_MEAS_FULL_SLOT(&gNB->i0_meas, slot_type, NR_UPLINK_SLOT);
   {
     // Mask of occupied RBs, per symbol and PRB

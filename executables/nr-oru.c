@@ -1416,7 +1416,7 @@ void *oru_south_read_thread(void *arg)
   ul_calendar_t *ul_cal = calloc_or_fail(1, sizeof(*ul_cal)); // about 1.4 MB: too big for the thread stack
 
   while (!oai_exit) {
-    int rx_slot_type = nr_slot_select(&ru->config, frame, slot);
+    nr_slot_type_t rx_slot_type = nr_slot_select(&ru->config, frame, slot);
     for (int symbol = 0; symbol < 14; symbol++) {
       int samples_to_read = get_samples_symbol_duration(fp, slot, symbol, 1);
       size_t offset = get_samples_slot_timestamp(fp, slot) + get_samples_symbol_timestamp(fp, slot, symbol);
@@ -1444,7 +1444,7 @@ void *oru_south_read_thread(void *arg)
         ul_calendar_add(ul_cal, &beam_queue, &fft_queue, oru, reader_abs, &new_job);
       }
 
-      const bool ul_symbol = rx_slot_type == NR_UPLINK_SLOT || rx_slot_type == NR_MIXED_SLOT;
+      const bool ul_symbol = SLOT_HAS_UL(rx_slot_type);
       const int prach_symbol = get_prach_symbol(oru, frame, slot, symbol, ru->numerology);
       if (ul_symbol || prach_symbol != -1) {
         // rfsimulator delivers UE samples up to a few slots before their air time. Hold the symbol until a
