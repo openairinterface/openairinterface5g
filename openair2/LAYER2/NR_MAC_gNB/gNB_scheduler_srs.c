@@ -457,7 +457,9 @@ static void nr_configure_srs(gNB_MAC_INST *nrmac,
   NR_UE_UL_BWP_t *current_BWP = &UE->current_UL_BWP;
 
   srs_pdu->rnti = UE->rnti;
-  srs_pdu->handle = 0;
+  // cuBB layout (OAI's L1 just echoes it): bits 8-23 pick the SRS channel-estimate buffer, one per
+  // UE as cuBB drops SRS PDUs whose buffer is busy. uid < MAX_MOBILES_PER_GNB, within cuBB's 256.
+  srs_pdu->handle = UE->uid << 8;
   srs_pdu->bwp_size = current_BWP->BWPSize;
   srs_pdu->bwp_start = current_BWP->BWPStart;
   srs_pdu->subcarrier_spacing = current_BWP->scs;
