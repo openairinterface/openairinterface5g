@@ -3769,14 +3769,15 @@ void test_prach_occasions(void)
   get_packet_processor_stats(ctx, &stats);
   assert(stats.prach_jobs_pool_exhausted == 1);
 
-  // The same slot of the next frame releases the earlier jobs: sectionIds 3 and 5 were never served
+  // The same slot of the next frame releases the earlier jobs when the reader takes it: sectionIds 3 and 5 were never
+  // served
   const test_section3_t next = {9, 11};
   handle_absolute_symbol_tick(ctx, slot_sym + num_symbols_per_frame - 6); // beam lookups resolve the symbol nearest to now
   send_prach_cplane(ctx, slot_sym + num_symbols_per_frame, 1, &next, 1);
-  get_packet_processor_stats(ctx, &stats);
-  assert(stats.prach_sections_unserved == 2);
   assert(get_prach_beam_id(ctx, slot_in_frame, 0, 0) == 11);
   assert(get_prach_beam_id(ctx, slot_in_frame, 0, 4) == -1);
+  get_packet_processor_stats(ctx, &stats);
+  assert(stats.prach_sections_unserved == 2);
 
   cleanup_packet_processor(ctx);
   printf("PRACH occasions passed!\n");
