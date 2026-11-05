@@ -34,12 +34,13 @@ int fh_send_init(fh_send_t *send, fh_timer_t *timer, uint16_t port_id, uint16_t 
 
 /**
  * @brief Transmit packets immediately, bypassing scheduling.
- * This function is thread-safe and can be called from any lcore.
+ * This function is thread-safe and can be called from any lcore. A partially accepted burst is
+ * retried for a bounded time; packets still not accepted are freed.
  *
  * @param send Pointer to fh_send handle
  * @param mbufs Array of packets to send
  * @param n Number of packets
- * @return uint16_t Number of packets actually transmitted
+ * @return uint16_t Number of packets accepted for transmission; the rest were freed
  */
 uint16_t fh_send_immediate(fh_send_t *send, struct rte_mbuf **mbufs, unsigned int n);
 
