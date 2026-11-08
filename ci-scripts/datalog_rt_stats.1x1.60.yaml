@@ -11,7 +11,7 @@ Ref :
   L1 gNB TX procedures : 74.0
   DLSCH encoding : 45.0
   L1 Rx processing : 381.0
-  PUSCH inner-receiver : 150.0
+  PUSCH inner-receiver : 113.0
   DL & UL scheduling timing : 5.0
   Slot Indication : 6.0
   feprx : 27.0
