@@ -58,6 +58,8 @@
 #define MACRLC_PUCCH_RSSI_THRESHOLD          "pucch_RSSI_Threshold"
 #define MACRLC_STATS_MAX_UE                  "stats_max_ue"
 #define MACRLC_SPATIAL_STREAM_IDX            "spatial_stream_index"
+#define MACRLC_AOA_BEAM_SELECTION "aoa_beam_selection"
+#define MACRLC_AOA_BEAM_ANGLES "aoa_beam_angles"
 
 #define HLP_MACRLC_UL_PRBBLACK "SNR threshold to decide whether a PRB will be blacklisted or not"
 #define HLP_MACRLC_DL_BLER_UP "Upper threshold of BLER to decrease DL MCS"
@@ -83,6 +85,12 @@
 #define HLP_MACRLC_PUCCH_RSSI_THRESHOLD "Limits PUCCH TPC commands based on RSSI to prevent ADC railing. Value range [-1280, 0], unit 0.1 dBm/dBFS"
 #define HLP_MACRLC_STATS_MAX_UE "Maximum number of UEs before disabling periodical output (0 to disable)"
 #define HLP_MACRLC_SPATIAL_STREAM_INDEX "Array of RU antenna ports / eAxCIDs to be used by L1. This may only be applicable for MU-MIMO. Value range [0, 15]"
+#define HLP_MACRLC_AOA_BEAM_SELECTION                                                                          \
+  "Flag to select the SSB beam from the SRS AoA. Needs at least 2 transmitted SSBs, beamforming, do_SRS, and " \
+  "no do_TCI. RSRP does not switch beams when this is set."
+#define HLP_MACRLC_AOA_BEAM_ANGLES                                                                        \
+  "Optional pointing angle in degrees of each SSB beam, in ssb_beams order (e.g. [0,15,-15]). Must have " \
+  "one entry for each transmitted SSB. Default: the beams tile [-90,90] in equal sectors."
 
 /*-------------------------------------------------------------------------------------------------------------------------------------------------------*/
 /*                                            MacRLC  configuration parameters                                                                           */
@@ -135,6 +143,9 @@
                                                                                0, .uptr=NULL,   .defintarrayval=0,          TYPE_INTARRAY,0}, \
   {MACRLC_ANALOG_BEAMFORMING_REMOVED,  NULL,                     0, .strptr=NULL, .defstrval=NULL,            TYPE_STRING,  0}, \
   {MACRLC_BEAM_WEIGHTS_LIST_REMOVED,   NULL,                     0, .iptr=NULL,   .defintarrayval=0,          TYPE_INTARRAY,0}, \
+  {MACRLC_AOA_BEAM_SELECTION,          HLP_MACRLC_AOA_BEAM_SELECTION, PARAMFLAG_BOOL, .u8ptr=NULL, .defintval=0, TYPE_UINT8, 0}, \
+  {MACRLC_AOA_BEAM_ANGLES,             HLP_MACRLC_AOA_BEAM_ANGLES, \
+                                                                               0, .iptr=NULL,   .defintarrayval=0,          TYPE_INTARRAY,0}, \
 }
 // clang-format off
 
@@ -184,6 +195,8 @@
   { .s2 = { NULL } }, /* Spatial stream index */ \
   { .s5 = { NULL } }, /* removed set_analog_beamforming */ \
   { .s5 = { NULL } }, /* removed beam_weights */ \
+  { .s5 = { NULL } }, /* aoa_beam_selection */ \
+  { .s2 = { NULL } }, /* aoa_beam_angles */ \
 }
 
 /*---------------------------------------------------------------------------------------------------------------------------------------------------------*/

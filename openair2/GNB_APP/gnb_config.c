@@ -1581,6 +1581,43 @@ static void config_spatial_stream_index(const paramdef_t *param, const size_t np
   }
 }
 
+// hysteresis for configured beam angles, which can be much closer than equal sectors
+#define AOA_MARGIN_CONFIGURED_DEG 3.0
+
+static void config_aoa_beams(const paramdef_t *param, const size_t np, const NR_ServingCellConfigCommon_t *scc, nr_mac_config_t *rc)
+{
+  const paramdef_t *angles = gpd(param, np, MACRLC_AOA_BEAM_ANGLES);
+  if (!*gpd(param, np, MACRLC_AOA_BEAM_SELECTION)->u8ptr) {
+    AssertFatal(angles->numelt == 0, MACRLC_AOA_BEAM_ANGLES " is set, but " MACRLC_AOA_BEAM_SELECTION " is off\n");
+    rc->aoa.nb_beams = 0;
+    return;
+  }
+  // with AoA on, RSRP does not switch beams: every condition that stops the AoA path is a config error
+  const int num_ssb = count_bits64(get_ssb_bitmap(scc));
+  AssertFatal(num_ssb > 1, MACRLC_AOA_BEAM_SELECTION " needs at least 2 transmitted SSBs\n");
+  AssertFatal(rc->beam_config.bf_method != BF_METHOD_STRAIGHT_WIRE, MACRLC_AOA_BEAM_SELECTION " needs beamforming\n");
+  AssertFatal(!rc->do_TCI, MACRLC_AOA_BEAM_SELECTION " is not supported with do_TCI\n");
+  AssertFatal(rc->do_SRS != NO_SRS, MACRLC_AOA_BEAM_SELECTION " needs do_SRS\n");
+  rc->aoa.nb_beams = num_ssb;
+
+  if (angles->numelt == 0) {
+    // beams tile [-90, 90] in equal sectors. A margin of half a sector switches only when the AoA is
+    // within a quarter sector of the new beam's center.
+    const double step = 180.0 / num_ssb;
+    for (int b = 0; b < num_ssb; b++)
+      rc->aoa.beam_angles[b] = -90.0 + (b + 0.5) * step;
+    rc->aoa.margin_deg = step / 2;
+  } else {
+    AssertFatal(angles->numelt == num_ssb,
+                MACRLC_AOA_BEAM_ANGLES " has %d entries, but there are %d transmitted SSBs\n",
+                angles->numelt,
+                num_ssb);
+    for (int b = 0; b < num_ssb; b++)
+      rc->aoa.beam_angles[b] = angles->iptr[b];
+    rc->aoa.margin_deg = AOA_MARGIN_CONFIGURED_DEG;
+  }
+}
+
 static nr_mac_config_t get_mac_config(configmodule_interface_t *cfg,
                                       int *num_tx,
                                       int idx,
@@ -1970,6 +2007,7 @@ void RCconfig_nr_macrlc(configmodule_interface_t *cfg)
     macrlc_p = MacRLC_ParamList.paramarray[idx];
     nr_mac_config_t config =
         get_mac_config(cfg, &num_tx, idx, GNBParamList.paramarray[idx], Timers_Params, macrlc_p, macrlc_np, bw);
+    config_aoa_beams(macrlc_p, macrlc_np, scc, &config);
 
     nrmac->stats_max_ue = *gpd(macrlc_p, macrlc_np, MACRLC_STATS_MAX_UE)->iptr;
     nrmac->print_ue_stats = nrmac->stats_max_ue > 0;
