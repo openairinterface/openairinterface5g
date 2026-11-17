@@ -16,7 +16,7 @@
 
 #include "log.h"
 
-void init_card(card_t *card, char *card_filename)
+void init_card_pl2303(card_t *card, char *card_filename)
 {
   /* same config as found in Laurent Thomas uicc program (except for the
    * values of VMIN and VTIME that were problematic)
@@ -37,21 +37,22 @@ void init_card(card_t *card, char *card_filename)
   cfsetospeed(&tty, (speed_t)B9600);
   if (tcsetattr(fd, TCSANOW, &tty)) { error("tcsetattr() failed: %s\n", strerror(errno)); exit(1); }
 
-  card->fd = fd;
-  card->name = strdup(card_filename); if (!card->name) { error("out of memory\n"); exit(1); }
+  card->type = CARD_TYPE_PL2303;
+  card->pl2303.fd = fd;
+  card->pl2303.name = strdup(card_filename); if (!card->pl2303.name) { error("out of memory\n"); exit(1); }
 }
 
-void close_card(card_t *card)
+void close_card_pl2303(card_t *card)
 {
-  close(card->fd);
-  free(card->name);
-  card->fd = -1;
-  card->name = 0;
+  close(card->pl2303.fd);
+  free(card->pl2303.name);
+  card->pl2303.fd = -1;
+  card->pl2303.name = 0;
 }
 
-void reset_card(card_t *card)
+void reset_card_pl2303(card_t *card)
 {
-  int fd = card->fd;
+  int fd = card->pl2303.fd;
 
   /* activate RST (that is: set the line LOW, which is done with TIOCMBIS) */
   int bits = TIOCM_RTS; //on the device of Laurent RST is controlled by TIOCM_RTS
@@ -70,37 +71,37 @@ void reset_card(card_t *card)
   usleep(1000);
 }
 
-unsigned char get_byte(card_t *card, int timeout_ms)
+unsigned char get_byte_pl2303(card_t *card, int timeout_ms)
 {
   struct pollfd fds[1];
-  fds[0].fd = card->fd;
+  fds[0].fd = card->pl2303.fd;
   fds[0].events = POLLIN;
   int r = poll(fds, 1, timeout_ms);
   if (r == -1) { error("poll() failed: %s\n", strerror(errno)); exit(1); }
   if (r == 0) { error("get_byte() timeout\n"); exit(1); }
   if (fds[0].revents != POLLIN) { error("poll revents is bad\n"); exit(1); }
   char ret;
-  r = read(card->fd, &ret, 1);
+  r = read(card->pl2303.fd, &ret, 1);
   if (r < 0) { error("read() failed: %s\n", strerror(errno)); exit(1); }
   if (r != 1) { error("read() failed in get_byte()\n"); exit(1); }
   debug("get_byte(): got %2.2x\n", (unsigned char)ret);
   return ret;
 }
 
-void put_bytes(card_t *card, unsigned char *bytes, int count)
+void put_bytes_pl2303(card_t *card, unsigned char *bytes, int count)
 {
   debug("put_bytes");
   for (int i = 0; i < count; i++) debug(" %2.2x", bytes[i]);
   debug("\n");
   /* to be refined if needed (write() may return < count) */
-  if (write(card->fd, bytes, count) != count) { error("put_bytes failed\n"); exit(1); }
+  if (write(card->pl2303.fd, bytes, count) != count) { error("put_bytes failed\n"); exit(1); }
 
   /* bytes are echoed back, swallow them */
   char x[count];
   int ret;
   int to_receive = count;
   while (to_receive) {
-    ret = read(card->fd, x, to_receive);
+    ret = read(card->pl2303.fd, x, to_receive);
     if (ret <= 0) { error("get_byte failed\n"); exit(1); }
     to_receive -= ret;
   }
