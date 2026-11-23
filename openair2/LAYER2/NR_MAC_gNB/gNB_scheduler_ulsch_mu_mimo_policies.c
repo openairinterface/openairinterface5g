@@ -11,70 +11,7 @@
 #include "LAYER2/nr_rlc/nr_rlc_oai_api.h"
 #include <math.h>
 #include "common/utils/alg/find.h"
-
-// Computes cross correlation coefficient of a UE pair based on the SRS channel estimates
-// Currently supports single layer UEs only
-static float nr_srs_pair_correlation(const nr_srs_eff_channel_info_t *a, const nr_srs_eff_channel_info_t *b, float threshold)
-{
-  // Check if the measurements are valid
-  if (!a->valid || !b->valid)
-    return 1.0f;
-
-  // the metric compares rank-1 channels: a multi-layer UE would need a subspace overlap metric
-  if (a->num_layers != 1 || b->num_layers != 1)
-    return 1.0f;
-
-  // Check for number of PRGs and receive antennas
-  if (a->num_rx != b->num_rx || a->num_prg != b->num_prg) {
-    LOG_E(NR_MAC, "SRS geometry mismatch (rx antennas %u/%u, PRGs %u/%u)\n", a->num_rx, b->num_rx, a->num_prg, b->num_prg);
-    return 1.0f;
-  }
-
-  const int nrx = a->num_rx;
-  const int nprg = a->num_prg;
-  float rho_max = 0.0f;
-
-  // Compute cross-correlation per PRG
-  int num_valid_prg = 0;
-  for (int p = 0; p < nprg; p++) {
-    int64_t cross_re = 0, cross_im = 0;
-    int64_t norm_h_a = 0, norm_h_b = 0;
-
-    for (int r = 0; r < nrx; r++) {
-      // layer index is 0: rank 1
-      const c16_t h_a = a->h_srs_eff[p][0][r];
-      const c16_t h_b = b->h_srs_eff[p][0][r];
-      // conj(h_a) * h_b
-      cross_re += (int64_t)h_a.r * h_b.r + (int64_t)h_a.i * h_b.i;
-      cross_im += (int64_t)h_a.r * h_b.i - (int64_t)h_a.i * h_b.r;
-      norm_h_a += (int64_t)h_a.r * h_a.r + (int64_t)h_a.i * h_a.i;
-      norm_h_b += (int64_t)h_b.r * h_b.r + (int64_t)h_b.i * h_b.i;
-    }
-
-    if (norm_h_a == 0 || norm_h_b == 0)
-      continue;
-
-    num_valid_prg++;
-
-    //       || h_a^H * h_b ||
-    // rho = -----------------
-    //       ||h_a|| * ||h_b||
-    const float numerator = (float)cross_re * cross_re + (float)cross_im * cross_im;
-    const float denominator = (float)norm_h_a * norm_h_b;
-    const float rho = sqrtf(fminf(numerator / denominator, 1.0f));
-    if (rho > rho_max)
-      rho_max = rho;
-
-    // Worst-PRG check with early-out: one aligned PRG is enough to reject.
-    if (rho_max > threshold)
-      return rho_max;
-  }
-
-  if (num_valid_prg == 0)
-    return 1.0f;
-
-  return rho_max;
-}
+#include "mu_grouping_utils.h"
 
 static bool eq_partner_rnti(const void *value, const void *it)
 {
@@ -118,28 +55,34 @@ static void nr_mu_list_insert_or_update(seq_arr_t *list, const NR_UE_info_t *par
   e[i] = entry;
 }
 
+// time of the UE's last codebook SRS report
+static fsn_t srs_report_time(const NR_UE_info_t *UE)
+{
+  return (fsn_t){.f = UE->srs_channel.frame, .s = UE->srs_channel.slot, .mu = UE->current_UL_BWP.scs};
+}
+
 void nr_mu_update_pair_cache(gNB_MAC_INST *mac, nr_cell_sched_t *cell, NR_UE_info_t *UE)
 {
   const int max_age_slots = cell->ul_mu_mimo_srs_max_age_slots;
   const float threshold = cell->radio_config.ul_mu_mimo.corr_threshold;
   NR_UE_sched_ctrl_t *sched_ctrl = &UE->UE_sched_ctrl;
-  const nr_srs_eff_channel_info_t *sig = &sched_ctrl->srs_eff_channel_info;
+  const nr_srs_channel_t *ch = &UE->srs_channel;
 
   FOR_EACH_CONNECTED_UE (&mac->UE_info, other) {
     if (other == UE || other->pcell != UE->pcell)
       continue;
 
     NR_UE_sched_ctrl_t *other_ctrl = &other->UE_sched_ctrl;
-    const nr_srs_eff_channel_info_t *other_sig = &other_ctrl->srs_eff_channel_info;
+    const nr_srs_channel_t *other_ch = &other->srs_channel;
 
     bool orthogonal = false;
     float rho = 1.0f;
     // the correlation compares two rank-1 channels: a multi-layer UE would need a subspace overlap metric
-    if (sig->valid && other_sig->valid && sig->num_layers == 1 && other_sig->num_layers == 1) {
-      const int gap = fsn_get_diff(other_sig->time, sig->time);
+    if (ch->dir[NR_UL].rank == 1 && other_ch->dir[NR_UL].rank == 1) {
       // reports too far apart drop the pair: it is used only while both UEs report recently enough
+      const int gap = fsn_get_diff(srs_report_time(other), srs_report_time(UE));
       if (abs(gap) <= max_age_slots) {
-        rho = nr_srs_pair_correlation(sig, other_sig, threshold);
+        rho = nr_srs_pair_correlation(ch, other_ch, NR_UL);
         orthogonal = rho < threshold;
       }
     }
@@ -211,8 +154,8 @@ static bool is_mu_eligible(const nr_ul_sched_params_t *params, const nr_ul_candi
   if (c->UE->current_UL_BWP.dci_format != NR_UL_DCI_FORMAT_0_1
       || c->UE->current_UL_BWP.transform_precoding == NR_PUSCH_Config__transformPrecoder_enabled)
     return false;
-  const nr_srs_eff_channel_info_t *srs = &c->UE->UE_sched_ctrl.srs_eff_channel_info;
-  return srs->valid && srs_age_slots(params, srs->time) <= params->cell->ul_mu_mimo_srs_max_age_slots;
+  return c->UE->srs_channel.dir[NR_UL].rank > 0
+         && srs_age_slots(params, srs_report_time(c->UE)) <= params->cell->ul_mu_mimo_srs_max_age_slots;
 }
 
 // Candidate of a cached partner of a, NULL if the partner is not a candidate or cannot pair with a now
@@ -227,7 +170,7 @@ static nr_ul_candidate_t *mu_partner_candidate(const nr_ul_sched_params_t *param
   nr_ul_candidate_t *b = &candidates[cand_idx[p->partner_uid]];
   if (b->skipped || b->scheduled || !is_mu_eligible(params, b))
     return NULL;
-  if (a->sched_pusch.nrOfLayers + b->sched_pusch.nrOfLayers > a->UE->UE_sched_ctrl.srs_eff_channel_info.num_rx)
+  if (a->sched_pusch.nrOfLayers + b->sched_pusch.nrOfLayers > a->UE->srs_channel.ng)
     return NULL;
   return b;
 }

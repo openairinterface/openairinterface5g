@@ -12,6 +12,7 @@
 
 #include "nr_mac_gNB.h"
 #include "mac_proto.h"
+#include "mu_grouping_utils.h"
 #include "common/utils/bits.h"
 #include "common/utils/LOG/log.h"
 #include "UTIL/OPT/opt.h"
@@ -2327,6 +2328,7 @@ void delete_nr_ue_data(void *p)
   for (int i = 0; i < NR_MAX_HARQ_PROCESSES; ++i)
     free_transportBlock_buffer(&sched_ctrl->harq_processes[i].transportBlock);
   free_sched_pucch_list(sched_ctrl);
+  nr_srs_channel_free(&UE->srs_channel);
   free_and_zero(UE->ra);
   free(UE);
 }

@@ -43,7 +43,6 @@
 #include "common/platform_constants.h"
 #include "common/ran_context.h"
 #include "collection/linear_alloc.h"
-#include "common/cmake_defs.h"
 
 /* RRC */
 #include "NR_BCCH-BCH-Message.h"
@@ -725,14 +724,31 @@ typedef struct {
   int consecutive_count; // how many consecutive reports have selected candidate_beam_index
 } beam_hysteresis_t;
 
+enum { NR_DL = 0, NR_UL = 1 };
+
+/// SRS channel of a UE in one direction
 typedef struct {
-  bool valid;
-  fsn_t time;
-  uint8_t num_layers;
-  uint8_t num_rx;
-  uint16_t num_prg;
-  c16_t h_srs_eff[MAX_BWP_SIZE][NR_MAX_NB_LAYERS][NB_ANTENNAS_RX];
-} nr_srs_eff_channel_info_t;
+  /// 0 if there is no channel
+  uint8_t rank;
+  /// [rank][ng][nprg], normalized per PRG and layer, 0 where there is no channel; kept for the next report
+  cf_t *h;
+  /// allocated entries of h
+  uint32_t size;
+} nr_srs_dir_channel_t;
+
+/// SRS channel estimate of a UE for DL and UL MU-MIMO
+typedef struct {
+  frame_t frame;
+  slot_t slot;
+  /// gNB antennas
+  uint16_t ng;
+  /// UE SRS ports
+  uint16_t nu;
+  /// PRGs
+  uint16_t nprg;
+  /// [NR_DL]: H, [NR_UL]: H * W
+  nr_srs_dir_channel_t dir[2];
+} nr_srs_channel_t;
 
 /*! \brief scheduling control information set through an API */
 typedef struct {
@@ -822,8 +838,6 @@ typedef struct {
   /// sri, ul_ri and tpmi based on SRS
   nr_srs_feedback_t srs_feedback;
 
-  // Stores effective SRS channel information (ie., after precoding)
-  nr_srs_eff_channel_info_t srs_eff_channel_info;
   /// orthogonal UL MU-MIMO partners of the UE
   seq_arr_t mu_orthogonal_partners;
 
@@ -949,6 +963,8 @@ typedef struct NR_UE_info {
   NR_BWP_Id_t local_bwp_id;
   context_modification_info_t cm_info;
   struct nr_cell_sched_s *pcell; ///< primary serving cell for this UE; used to filter candidates per cell
+  /// SRS channel estimate for DL and UL MU-MIMO
+  nr_srs_channel_t srs_channel;
   /* if nrdc_mode is true then the DU is an SCG DU */
   bool nrdc_mode;
 } NR_UE_info_t;

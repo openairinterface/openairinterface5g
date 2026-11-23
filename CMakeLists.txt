@@ -1252,6 +1252,7 @@ set (MAC_NR_SRC
   ${NR_GNB_MAC_DIR}/gNB_scheduler_ulsch.c
   ${NR_GNB_MAC_DIR}/gNB_scheduler_ulsch_default_policies.c
   ${NR_GNB_MAC_DIR}/gNB_scheduler_ulsch_mu_mimo_policies.c
+  ${NR_GNB_MAC_DIR}/mu_grouping_utils.c
   ${NR_GNB_MAC_DIR}/gNB_scheduler_primitives.c
   ${NR_GNB_MAC_DIR}/nr_mac_cell.c
   ${NR_GNB_MAC_DIR}/gNB_scheduler_phytest.c
