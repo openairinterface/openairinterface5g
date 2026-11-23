@@ -37,10 +37,10 @@ Not supported:
 
 * Xn-U (no data forwarding during handover).
 * Xn Removal, NG-RAN node Configuration Update, Reset, Error Indication, RAN
-  Paging, Retrieve UE Context, dual connectivity. The XnAP library
-  (`openair2/XNAP/lib/`) can encode/decode Handover Success, RAN Paging,
-  Retrieve UE Context and Early Status Transfer, but the gNB does not use them
-  yet.
+  Paging, Retrieve UE Context, conditional handover, dual connectivity. The
+  XnAP library (`openair2/XNAP/lib/`) can encode/decode Handover Success, RAN
+  Paging, Retrieve UE Context, Early Status Transfer and Conditional Handover
+  Cancel, but the gNB does not use them yet.
 * XnAP timers TXnRELOCprep and TXnRELOCoverall.
 * NGAP Path Switch Request Failure, and E1 Bearer Context Setup Failure or F1
   UE Context Setup Failure at the target.
