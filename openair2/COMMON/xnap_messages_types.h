@@ -473,6 +473,39 @@ typedef struct {
   xnap_ngran_cgi_t target_cgi;
 } xnap_handover_success_t;
 
+/* Procedure Stage choice of Early Status Transfer */
+typedef enum {
+  XNAP_PROCEDURE_STAGE_FIRST_DL_COUNT = 0,
+  XNAP_PROCEDURE_STAGE_DL_DISCARDING,
+} xnap_procedure_stage_choice_t;
+
+/* DRBs Subject To Early Status Transfer / DL Discarding List and Item: both carry DRB ID + DL COUNT */
+typedef struct {
+  // DRB ID (M)
+  uint8_t drb_id;
+  // DL COUNT value (M)
+  xnap_drb_count_value_t count;
+} xnap_early_status_drb_item_t;
+
+typedef struct {
+  uint8_t nb_drb;
+  xnap_early_status_drb_item_t items[MAX_DRBS_PER_UE];
+} xnap_early_status_drb_list_t;
+
+/* 3GPP TS 38.423 9.1.1.14 – Early Status Transfer */
+typedef struct {
+  /* Source NG-RAN node UE XnAP ID (M) */
+  uint32_t s_ng_node_ue_xnap_id;
+  /* Target NG-RAN node UE XnAP ID (M) */
+  uint32_t t_ng_node_ue_xnap_id;
+  /* Procedure Stage (M): FIRST DL COUNT (first_dl_count) or DL DISCARDING (dl_discarding) list */
+  xnap_procedure_stage_choice_t procedure_stage;
+  union {
+    xnap_early_status_drb_list_t first_dl_count;
+    xnap_early_status_drb_list_t dl_discarding;
+  };
+} xnap_early_status_transfer_t;
+
 /* 3GPP TS 38.423 9.2.3.66 – Paging DRX */
 typedef enum {
   XNAP_PAGING_DRX_32 = 0,

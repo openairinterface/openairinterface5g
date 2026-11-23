@@ -973,6 +973,67 @@ static void test_xn_retrieve_ue_context_failure(void)
   printf("%s() successful\n", __func__);
 }
 
+/**
+ * 15. XnAP Early Status Transfer Testing – FIRST DL COUNT and DL DISCARDING variants
+ */
+static void test_xn_early_status_transfer(void)
+{
+  /* ---------- create message ---------- */
+  xnap_early_status_transfer_t cases[] = {
+      /* FIRST DL COUNT, mixed 12/18-bit SN incl. range limits */
+      {.s_ng_node_ue_xnap_id = 123456,
+       .t_ng_node_ue_xnap_id = 789012,
+       .procedure_stage = XNAP_PROCEDURE_STAGE_FIRST_DL_COUNT,
+       .first_dl_count =
+           {
+               .nb_drb = 3,
+               .items =
+                   {
+                       {.drb_id = 1, .count = {.pdcp_sn = 4095, .hfn = 1048575, .sn_len = XNAP_SN_LENGTH_12}},
+                       {.drb_id = 2, .count = {.pdcp_sn = 262143, .hfn = 16383, .sn_len = XNAP_SN_LENGTH_18}},
+                       {.drb_id = 32, .count = {.pdcp_sn = 0, .hfn = 0, .sn_len = XNAP_SN_LENGTH_18}},
+                   },
+           }},
+      /* DL DISCARDING */
+      {.s_ng_node_ue_xnap_id = 4242,
+       .t_ng_node_ue_xnap_id = 2424,
+       .procedure_stage = XNAP_PROCEDURE_STAGE_DL_DISCARDING,
+       .dl_discarding =
+           {
+               .nb_drb = 2,
+               .items =
+                   {
+                       {.drb_id = 4, .count = {.pdcp_sn = 100, .hfn = 3, .sn_len = XNAP_SN_LENGTH_12}},
+                       {.drb_id = 7, .count = {.pdcp_sn = 200000, .hfn = 150, .sn_len = XNAP_SN_LENGTH_18}},
+                   },
+           }},
+  };
+
+  for (size_t i = 0; i < sizeof(cases) / sizeof(*cases); i++) {
+    /* ---------- encode ---------- */
+    XNAP_XnAP_PDU_t *xnenc = encode_xnap_early_status_transfer(&cases[i]);
+    AssertFatal(xnenc != NULL, "encode_xnap_early_status_transfer failed");
+    XNAP_XnAP_PDU_t *xndec = xnap_encode_decode(xnenc);
+    xnap_msg_free(xnenc);
+
+    /* ---------- decode ---------- */
+    xnap_early_status_transfer_t decoded = {0};
+    bool ret = decode_xnap_early_status_transfer(&decoded, xndec);
+    AssertFatal(ret, "decode_xnap_early_status_transfer failed");
+    xnap_msg_free(xndec);
+
+    /* ---------- equality ---------- */
+    ret = eq_xnap_early_status_transfer(&cases[i], &decoded);
+    AssertFatal(ret, "XnAP Early Status Transfer mismatch (case %zu)\n", i);
+
+    /* ---------- cleanup ---------- */
+    free_xnap_early_status_transfer(&decoded);
+    free_xnap_early_status_transfer(&cases[i]);
+  }
+
+  printf("%s() successful\n", __func__);
+}
+
 int main() {
   printf("Starting XnAP Library Unit Tests...\n");
 
@@ -995,6 +1056,9 @@ int main() {
   test_xn_retrieve_ue_context_request();
   test_xn_retrieve_ue_context_response();
   test_xn_retrieve_ue_context_failure();
+
+  /* Xn Conditional / DAPS Handover Testing */
+  test_xn_early_status_transfer();
 
   printf("All XnAP tests passed!\n");
   return 0;

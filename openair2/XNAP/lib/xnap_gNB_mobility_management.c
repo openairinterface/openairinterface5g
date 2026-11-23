@@ -150,6 +150,37 @@ static bool decode_xnap_qos_flows_to_be_setup_list(const XNAP_QoSFlowsToBeSetup_
   return true;
 }
 
+/* COUNT-PDCP-SN12/18 is the COUNT value shared by DRBBStatusTransferChoice and DLCountChoice */
+static XNAP_COUNT_PDCP_SN12_t xnap_encode_count_pdcp_sn12(const xnap_drb_count_value_t *in)
+{
+  XNAP_COUNT_PDCP_SN12_t out = {0};
+  out.pdcp_SN12 = in->pdcp_sn;
+  out.hfn_PDCP_SN12 = in->hfn;
+  return out;
+}
+
+static XNAP_COUNT_PDCP_SN18_t xnap_encode_count_pdcp_sn18(const xnap_drb_count_value_t *in)
+{
+  XNAP_COUNT_PDCP_SN18_t out = {0};
+  out.pdcp_SN18 = in->pdcp_sn;
+  out.hfn_PDCP_SN18 = in->hfn;
+  return out;
+}
+
+static void decode_xnap_count_pdcp_sn12(const XNAP_COUNT_PDCP_SN12_t *in, xnap_drb_count_value_t *out)
+{
+  out->sn_len = XNAP_SN_LENGTH_12;
+  out->pdcp_sn = in->pdcp_SN12;
+  out->hfn = in->hfn_PDCP_SN12;
+}
+
+static void decode_xnap_count_pdcp_sn18(const XNAP_COUNT_PDCP_SN18_t *in, xnap_drb_count_value_t *out)
+{
+  out->sn_len = XNAP_SN_LENGTH_18;
+  out->pdcp_sn = in->pdcp_SN18;
+  out->hfn = in->hfn_PDCP_SN18;
+}
+
 static XNAP_DRBBStatusTransferChoice_t xnap_encode_pdcp_count(const xnap_drb_count_value_t *in)
 {
   XNAP_DRBBStatusTransferChoice_t out = {0};
@@ -157,13 +188,11 @@ static XNAP_DRBBStatusTransferChoice_t xnap_encode_pdcp_count(const xnap_drb_cou
   if (in->sn_len == XNAP_SN_LENGTH_18) {
     out.present = XNAP_DRBBStatusTransferChoice_PR_pdcp_sn_18bits;
     asn1cCalloc(out.choice.pdcp_sn_18bits, pdcp18);
-    pdcp18->cOUNTValue.pdcp_SN18 = in->pdcp_sn;
-    pdcp18->cOUNTValue.hfn_PDCP_SN18 = in->hfn;
+    pdcp18->cOUNTValue = xnap_encode_count_pdcp_sn18(in);
   } else {
     out.present = XNAP_DRBBStatusTransferChoice_PR_pdcp_sn_12bits;
     asn1cCalloc(out.choice.pdcp_sn_12bits, pdcp12);
-    pdcp12->cOUNTValue.pdcp_SN12 = in->pdcp_sn;
-    pdcp12->cOUNTValue.hfn_PDCP_SN12 = in->hfn;
+    pdcp12->cOUNTValue = xnap_encode_count_pdcp_sn12(in);
   }
 
   return out;
@@ -173,15 +202,11 @@ static bool decode_xnap_pdcp_count(const XNAP_DRBBStatusTransferChoice_t *in, xn
 {
   switch (in->present) {
     case XNAP_DRBBStatusTransferChoice_PR_pdcp_sn_18bits:
-      out->sn_len = XNAP_SN_LENGTH_18;
-      out->pdcp_sn = in->choice.pdcp_sn_18bits->cOUNTValue.pdcp_SN18;
-      out->hfn = in->choice.pdcp_sn_18bits->cOUNTValue.hfn_PDCP_SN18;
+      decode_xnap_count_pdcp_sn18(&in->choice.pdcp_sn_18bits->cOUNTValue, out);
       break;
 
     case XNAP_DRBBStatusTransferChoice_PR_pdcp_sn_12bits:
-      out->sn_len = XNAP_SN_LENGTH_12;
-      out->pdcp_sn = in->choice.pdcp_sn_12bits->cOUNTValue.pdcp_SN12;
-      out->hfn = in->choice.pdcp_sn_12bits->cOUNTValue.hfn_PDCP_SN12;
+      decode_xnap_count_pdcp_sn12(&in->choice.pdcp_sn_12bits->cOUNTValue, out);
       break;
 
     default:
@@ -2353,4 +2378,238 @@ bool eq_xnap_retrieve_ue_context_failure(const xnap_retrieve_ue_context_failure_
 void free_xnap_retrieve_ue_context_failure(xnap_retrieve_ue_context_failure_t *msg)
 {
   free_byte_array(msg->old_to_new_resume_container);
+}
+
+/**
+ * @brief XnAP DL COUNT choice encoding (12/18-bit PDCP SN)
+ */
+static XNAP_DLCountChoice_t xnap_encode_dl_count(const xnap_drb_count_value_t *in)
+{
+  XNAP_DLCountChoice_t out = {0};
+
+  if (in->sn_len == XNAP_SN_LENGTH_18) {
+    out.present = XNAP_DLCountChoice_PR_count18bits;
+    asn1cCalloc(out.choice.count18bits, c18);
+    *c18 = xnap_encode_count_pdcp_sn18(in);
+  } else {
+    out.present = XNAP_DLCountChoice_PR_count12bits;
+    asn1cCalloc(out.choice.count12bits, c12);
+    *c12 = xnap_encode_count_pdcp_sn12(in);
+  }
+
+  return out;
+}
+
+/**
+ * @brief XnAP DL COUNT choice decoding (12/18-bit PDCP SN)
+ */
+static bool decode_xnap_dl_count(const XNAP_DLCountChoice_t *in, xnap_drb_count_value_t *out)
+{
+  switch (in->present) {
+    case XNAP_DLCountChoice_PR_count18bits:
+      decode_xnap_count_pdcp_sn18(in->choice.count18bits, out);
+      break;
+
+    case XNAP_DLCountChoice_PR_count12bits:
+      decode_xnap_count_pdcp_sn12(in->choice.count12bits, out);
+      break;
+
+    default:
+      PRINT_ERROR("Unknown DLCountChoice.present=%d\n", in->present);
+      return false;
+  }
+
+  return true;
+}
+
+/**
+ * @brief XnAP Early Status Transfer (9.1.1.14) encoding
+ */
+XNAP_XnAP_PDU_t *encode_xnap_early_status_transfer(const xnap_early_status_transfer_t *msg)
+{
+  XNAP_XnAP_PDU_t *pdu = calloc_or_fail(1, sizeof(*pdu));
+
+  pdu->present = XNAP_XnAP_PDU_PR_initiatingMessage;
+  asn1cCalloc(pdu->choice.initiatingMessage, initMsg);
+  initMsg->procedureCode = XNAP_ProcedureCode_id_earlyStatusTransfer;
+  initMsg->criticality = XNAP_Criticality_ignore;
+  initMsg->value.present = XNAP_InitiatingMessage__value_PR_EarlyStatusTransfer;
+
+  XNAP_EarlyStatusTransfer_t *out = &initMsg->value.choice.EarlyStatusTransfer;
+
+  /* Source NG-RAN node UE XnAP ID (M) */
+  asn1cSequenceAdd(out->protocolIEs.list, XNAP_EarlyStatusTransfer_IEs_t, ie1);
+  ie1->id = XNAP_ProtocolIE_ID_id_sourceNG_RANnodeUEXnAPID;
+  ie1->criticality = XNAP_Criticality_reject;
+  ie1->value.present = XNAP_EarlyStatusTransfer_IEs__value_PR_NG_RANnodeUEXnAPID;
+  ie1->value.choice.NG_RANnodeUEXnAPID = msg->s_ng_node_ue_xnap_id;
+
+  /* Target NG-RAN node UE XnAP ID (M) */
+  asn1cSequenceAdd(out->protocolIEs.list, XNAP_EarlyStatusTransfer_IEs_t, ie2);
+  ie2->id = XNAP_ProtocolIE_ID_id_targetNG_RANnodeUEXnAPID;
+  ie2->criticality = XNAP_Criticality_reject;
+  ie2->value.present = XNAP_EarlyStatusTransfer_IEs__value_PR_NG_RANnodeUEXnAPID_1;
+  ie2->value.choice.NG_RANnodeUEXnAPID_1 = msg->t_ng_node_ue_xnap_id;
+
+  /* Procedure Stage (M) */
+  asn1cSequenceAdd(out->protocolIEs.list, XNAP_EarlyStatusTransfer_IEs_t, ie3);
+  ie3->id = XNAP_ProtocolIE_ID_id_procedureStage;
+  ie3->criticality = XNAP_Criticality_reject;
+  ie3->value.present = XNAP_EarlyStatusTransfer_IEs__value_PR_ProcedureStageChoice;
+  XNAP_ProcedureStageChoice_t *stage = &ie3->value.choice.ProcedureStageChoice;
+
+  switch (msg->procedure_stage) {
+    case XNAP_PROCEDURE_STAGE_FIRST_DL_COUNT: {
+      const xnap_early_status_drb_list_t *drbs = &msg->first_dl_count;
+      AssertFatal(drbs->nb_drb >= 1 && drbs->nb_drb <= MAX_DRBS_PER_UE, "invalid nb_drb %d\n", drbs->nb_drb);
+      stage->present = XNAP_ProcedureStageChoice_PR_first_dl_count;
+      asn1cCalloc(stage->choice.first_dl_count, first);
+      for (int i = 0; i < drbs->nb_drb; i++) {
+        asn1cSequenceAdd(first->dRBsSubjectToEarlyStatusTransfer.list, XNAP_DRBsSubjectToEarlyStatusTransfer_Item_t, item);
+        item->drbID = drbs->items[i].drb_id;
+        item->dlCount = xnap_encode_dl_count(&drbs->items[i].count);
+      }
+    } break;
+
+    case XNAP_PROCEDURE_STAGE_DL_DISCARDING: {
+      const xnap_early_status_drb_list_t *drbs = &msg->dl_discarding;
+      AssertFatal(drbs->nb_drb >= 1 && drbs->nb_drb <= MAX_DRBS_PER_UE, "invalid nb_drb %d\n", drbs->nb_drb);
+      stage->present = XNAP_ProcedureStageChoice_PR_dl_discarding;
+      asn1cCalloc(stage->choice.dl_discarding, discard);
+      for (int i = 0; i < drbs->nb_drb; i++) {
+        asn1cSequenceAdd(discard->dRBsSubjectToDLDiscarding.list, XNAP_DRBsSubjectToDLDiscarding_Item_t, item);
+        item->drbID = drbs->items[i].drb_id;
+        item->dlCount = xnap_encode_dl_count(&drbs->items[i].count);
+      }
+    } break;
+
+    default:
+      AssertFatal(false, "unknown procedure stage %d\n", msg->procedure_stage);
+  }
+
+  return pdu;
+}
+
+/**
+ * @brief XnAP Early Status Transfer (9.1.1.14) decoding
+ */
+bool decode_xnap_early_status_transfer(xnap_early_status_transfer_t *out, const XNAP_XnAP_PDU_t *pdu)
+{
+  _EQ_CHECK_INT(pdu->present, XNAP_XnAP_PDU_PR_initiatingMessage);
+  AssertError(pdu->choice.initiatingMessage != NULL, return false, "initiatingMessage is NULL");
+  _EQ_CHECK_LONG(pdu->choice.initiatingMessage->procedureCode, XNAP_ProcedureCode_id_earlyStatusTransfer);
+  _EQ_CHECK_INT(pdu->choice.initiatingMessage->value.present, XNAP_InitiatingMessage__value_PR_EarlyStatusTransfer);
+
+  XNAP_EarlyStatusTransfer_t *in = &pdu->choice.initiatingMessage->value.choice.EarlyStatusTransfer;
+  XNAP_EarlyStatusTransfer_IEs_t *ie;
+
+  XNAP_LIB_FIND_IE(XNAP_EarlyStatusTransfer_IEs_t, ie, &in->protocolIEs.list, XNAP_ProtocolIE_ID_id_sourceNG_RANnodeUEXnAPID, true);
+  XNAP_LIB_FIND_IE(XNAP_EarlyStatusTransfer_IEs_t, ie, &in->protocolIEs.list, XNAP_ProtocolIE_ID_id_targetNG_RANnodeUEXnAPID, true);
+  XNAP_LIB_FIND_IE(XNAP_EarlyStatusTransfer_IEs_t, ie, &in->protocolIEs.list, XNAP_ProtocolIE_ID_id_procedureStage, true);
+
+  for (int i = 0; i < in->protocolIEs.list.count; i++) {
+    DevAssert(in->protocolIEs.list.array[i]);
+    ie = in->protocolIEs.list.array[i];
+
+    switch (ie->id) {
+      case XNAP_ProtocolIE_ID_id_sourceNG_RANnodeUEXnAPID: {
+        _EQ_CHECK_INT(ie->value.present, XNAP_EarlyStatusTransfer_IEs__value_PR_NG_RANnodeUEXnAPID);
+        out->s_ng_node_ue_xnap_id = ie->value.choice.NG_RANnodeUEXnAPID;
+      } break;
+
+      case XNAP_ProtocolIE_ID_id_targetNG_RANnodeUEXnAPID: {
+        _EQ_CHECK_INT(ie->value.present, XNAP_EarlyStatusTransfer_IEs__value_PR_NG_RANnodeUEXnAPID_1);
+        out->t_ng_node_ue_xnap_id = ie->value.choice.NG_RANnodeUEXnAPID_1;
+      } break;
+
+      case XNAP_ProtocolIE_ID_id_procedureStage: {
+        _EQ_CHECK_INT(ie->value.present, XNAP_EarlyStatusTransfer_IEs__value_PR_ProcedureStageChoice);
+        const XNAP_ProcedureStageChoice_t *stage = &ie->value.choice.ProcedureStageChoice;
+
+        switch (stage->present) {
+          case XNAP_ProcedureStageChoice_PR_first_dl_count: {
+            const XNAP_DRBsSubjectToEarlyStatusTransfer_List_t *list =
+                &stage->choice.first_dl_count->dRBsSubjectToEarlyStatusTransfer;
+            AssertError(list->list.count >= 1 && list->list.count <= MAX_DRBS_PER_UE,
+                        return false,
+                        "invalid DRB list size %d\n",
+                        list->list.count);
+            out->procedure_stage = XNAP_PROCEDURE_STAGE_FIRST_DL_COUNT;
+            xnap_early_status_drb_list_t *drbs = &out->first_dl_count;
+            drbs->nb_drb = list->list.count;
+            for (int j = 0; j < list->list.count; j++) {
+              drbs->items[j].drb_id = list->list.array[j]->drbID;
+              if (!decode_xnap_dl_count(&list->list.array[j]->dlCount, &drbs->items[j].count))
+                return false;
+            }
+          } break;
+
+          case XNAP_ProcedureStageChoice_PR_dl_discarding: {
+            const XNAP_DRBsSubjectToDLDiscarding_List_t *list = &stage->choice.dl_discarding->dRBsSubjectToDLDiscarding;
+            AssertError(list->list.count >= 1 && list->list.count <= MAX_DRBS_PER_UE,
+                        return false,
+                        "invalid DRB list size %d\n",
+                        list->list.count);
+            out->procedure_stage = XNAP_PROCEDURE_STAGE_DL_DISCARDING;
+            xnap_early_status_drb_list_t *drbs = &out->dl_discarding;
+            drbs->nb_drb = list->list.count;
+            for (int j = 0; j < list->list.count; j++) {
+              drbs->items[j].drb_id = list->list.array[j]->drbID;
+              if (!decode_xnap_dl_count(&list->list.array[j]->dlCount, &drbs->items[j].count))
+                return false;
+            }
+          } break;
+
+          default:
+            PRINT_ERROR("Unknown ProcedureStageChoice.present=%d\n", stage->present);
+            return false;
+        }
+      } break;
+
+      default:
+        PRINT_ERROR("XNAP_ProtocolIE_ID_id %ld unknown, skipping\n", ie->id);
+        break;
+    }
+  }
+
+  return true;
+}
+
+static bool eq_xnap_early_status_drb_list(const xnap_early_status_drb_list_t *a, const xnap_early_status_drb_list_t *b)
+{
+  _EQ_CHECK_INT(a->nb_drb, b->nb_drb);
+  for (int i = 0; i < a->nb_drb; i++) {
+    _EQ_CHECK_INT(a->items[i].drb_id, b->items[i].drb_id);
+    if (!eq_xnap_drb_count_value(&a->items[i].count, &b->items[i].count))
+      return false;
+  }
+  return true;
+}
+
+/**
+ * @brief XnAP Early Status Transfer (9.1.1.14) equality function
+ */
+bool eq_xnap_early_status_transfer(const xnap_early_status_transfer_t *a, const xnap_early_status_transfer_t *b)
+{
+  _EQ_CHECK_UINT32(a->s_ng_node_ue_xnap_id, b->s_ng_node_ue_xnap_id);
+  _EQ_CHECK_UINT32(a->t_ng_node_ue_xnap_id, b->t_ng_node_ue_xnap_id);
+  _EQ_CHECK_INT(a->procedure_stage, b->procedure_stage);
+  switch (a->procedure_stage) {
+    case XNAP_PROCEDURE_STAGE_FIRST_DL_COUNT:
+      return eq_xnap_early_status_drb_list(&a->first_dl_count, &b->first_dl_count);
+    case XNAP_PROCEDURE_STAGE_DL_DISCARDING:
+      return eq_xnap_early_status_drb_list(&a->dl_discarding, &b->dl_discarding);
+    default:
+      PRINT_ERROR("unknown procedure stage %d\n", a->procedure_stage);
+      return false;
+  }
+}
+
+/**
+ * @brief XnAP Early Status Transfer (9.1.1.14) memory management
+ */
+void free_xnap_early_status_transfer(xnap_early_status_transfer_t *msg)
+{
+  // Nothing to free
+  UNUSED(msg);
 }
