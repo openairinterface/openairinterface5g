@@ -159,6 +159,13 @@ static F1AP_DUtoCURRCInformation_t encode_du_to_cu_rrc_info(const f1ap_du_to_cu_
     OCTET_STRING_fromBuf(measGapConfig, (const char *)ba->buf, ba->len);
   }
 
+  /* optional: requestedP-MaxFR1 */
+  if (du2cu->requested_p_max_fr1) {
+    ba = du2cu->requested_p_max_fr1;
+    asn1cCalloc(enc.requestedP_MaxFR1, requestedP_MaxFR1);
+    OCTET_STRING_fromBuf(requestedP_MaxFR1, (const char *)ba->buf, ba->len);
+  }
+
   return enc;
 }
 
@@ -172,6 +179,12 @@ static bool decode_du_to_cu_rrc_info(f1ap_du_to_cu_rrc_info_t *dec, const F1AP_D
     dec->meas_gap_config = calloc_or_fail(1, sizeof(*dec->meas_gap_config));
     *dec->meas_gap_config = create_byte_array(mgc->size, (uint8_t *)mgc->buf);
   }
+
+  if (du2cu->requestedP_MaxFR1) {
+    const OCTET_STRING_t *pmax = du2cu->requestedP_MaxFR1;
+    dec->requested_p_max_fr1 = calloc_or_fail(1, sizeof(*dec->requested_p_max_fr1));
+    *dec->requested_p_max_fr1 = create_byte_array(pmax->size, pmax->buf);
+  }
   return true;
 }
 
@@ -180,6 +193,7 @@ static f1ap_du_to_cu_rrc_info_t cp_du_to_cu_rrc_info(const f1ap_du_to_cu_rrc_inf
   f1ap_du_to_cu_rrc_info_t cp = {0};
   cp.cell_group_config = copy_byte_array(src->cell_group_config);
   CP_OPT_BYTE_ARRAY(cp.meas_gap_config, src->meas_gap_config);
+  CP_OPT_BYTE_ARRAY(cp.requested_p_max_fr1, src->requested_p_max_fr1);
   return cp;
 }
 
@@ -187,6 +201,8 @@ static bool eq_du_to_cu_rrc_info(const f1ap_du_to_cu_rrc_info_t *a, const f1ap_d
 {
   _F1_CHECK_EXP(eq_byte_array(&a->cell_group_config, &b->cell_group_config));
   _EQ_CHECK_OPTIONAL_IE(a, b, meas_gap_config, eq_ba);
+  _EQ_CHECK_OPTIONAL_PTR(a, b, requested_p_max_fr1);
+  _F1_CHECK_EXP(!a->requested_p_max_fr1 || eq_byte_array(a->requested_p_max_fr1, b->requested_p_max_fr1));
   return true;
 }
 
@@ -194,6 +210,7 @@ static void free_du_to_cu_rrc_info(f1ap_du_to_cu_rrc_info_t *du2cu)
 {
   free_byte_array(du2cu->cell_group_config);
   FREE_OPT_BYTE_ARRAY(du2cu->meas_gap_config);
+  FREE_OPT_BYTE_ARRAY(du2cu->requested_p_max_fr1);
 }
 
 /* \brief Encode SRB-ToBeSetup List, for UE Context Setup Request, from
@@ -2165,6 +2182,142 @@ void free_ue_context_mod_resp(f1ap_ue_context_mod_resp_t *resp)
   for (int i = 0; i < resp->srbs_len; ++i)
     free_srb_setup(&resp->srbs[i]);
   free(resp->srbs);
+}
+
+/**
+ * @brief Encode F1 UE Context Modification Required (TS 38.473 §9.2.2.10) to ASN.1
+ */
+struct F1AP_F1AP_PDU *encode_ue_context_modif_required(const f1ap_ue_context_modif_required_t *msg)
+{
+  F1AP_F1AP_PDU_t *pdu = calloc_or_fail(1, sizeof(*pdu));
+
+  /* Message Type */
+  pdu->present = F1AP_F1AP_PDU_PR_initiatingMessage;
+  asn1cCalloc(pdu->choice.initiatingMessage, tmp);
+  tmp->procedureCode = F1AP_ProcedureCode_id_UEContextModificationRequired;
+  tmp->criticality = F1AP_Criticality_reject;
+  tmp->value.present = F1AP_InitiatingMessage__value_PR_UEContextModificationRequired;
+  F1AP_UEContextModificationRequired_t *out = &tmp->value.choice.UEContextModificationRequired;
+
+  /* mandatory: GNB_CU_UE_F1AP_ID */
+  asn1cSequenceAdd(out->protocolIEs.list, F1AP_UEContextModificationRequiredIEs_t, ie1);
+  ie1->id = F1AP_ProtocolIE_ID_id_gNB_CU_UE_F1AP_ID;
+  ie1->criticality = F1AP_Criticality_reject;
+  ie1->value.present = F1AP_UEContextModificationRequiredIEs__value_PR_GNB_CU_UE_F1AP_ID;
+  ie1->value.choice.GNB_CU_UE_F1AP_ID = msg->gNB_CU_ue_id;
+
+  /* mandatory: GNB_DU_UE_F1AP_ID */
+  asn1cSequenceAdd(out->protocolIEs.list, F1AP_UEContextModificationRequiredIEs_t, ie2);
+  ie2->id = F1AP_ProtocolIE_ID_id_gNB_DU_UE_F1AP_ID;
+  ie2->criticality = F1AP_Criticality_reject;
+  ie2->value.present = F1AP_UEContextModificationRequiredIEs__value_PR_GNB_DU_UE_F1AP_ID;
+  ie2->value.choice.GNB_DU_UE_F1AP_ID = msg->gNB_DU_ue_id;
+
+  /* optional: DUtoCURRCInformation */
+  if (msg->du_to_cu_rrc_information != NULL) {
+    asn1cSequenceAdd(out->protocolIEs.list, F1AP_UEContextModificationRequiredIEs_t, ie3);
+    ie3->id = F1AP_ProtocolIE_ID_id_DUtoCURRCInformation;
+    ie3->criticality = F1AP_Criticality_reject;
+    ie3->value.present = F1AP_UEContextModificationRequiredIEs__value_PR_DUtoCURRCInformation;
+    ie3->value.choice.DUtoCURRCInformation = encode_du_to_cu_rrc_info(msg->du_to_cu_rrc_information);
+  }
+
+  /* mandatory: Cause */
+  asn1cSequenceAdd(out->protocolIEs.list, F1AP_UEContextModificationRequiredIEs_t, ie4);
+  ie4->id = F1AP_ProtocolIE_ID_id_Cause;
+  ie4->criticality = F1AP_Criticality_ignore;
+  ie4->value.present = F1AP_UEContextModificationRequiredIEs__value_PR_Cause;
+  ie4->value.choice.Cause = encode_f1ap_cause(msg->cause, msg->cause_value);
+
+  return pdu;
+}
+
+/**
+ * @brief Decode F1 UE Context Modification Required
+ */
+bool decode_ue_context_modif_required(const struct F1AP_F1AP_PDU *pdu, f1ap_ue_context_modif_required_t *out)
+{
+  DevAssert(out != NULL);
+  memset(out, 0, sizeof(*out));
+
+  F1AP_UEContextModificationRequired_t *in = &pdu->choice.initiatingMessage->value.choice.UEContextModificationRequired;
+  F1AP_UEContextModificationRequiredIEs_t *ie;
+  F1AP_LIB_FIND_IE(F1AP_UEContextModificationRequiredIEs_t, ie, &in->protocolIEs.list, F1AP_ProtocolIE_ID_id_gNB_CU_UE_F1AP_ID, true);
+  F1AP_LIB_FIND_IE(F1AP_UEContextModificationRequiredIEs_t, ie, &in->protocolIEs.list, F1AP_ProtocolIE_ID_id_gNB_DU_UE_F1AP_ID, true);
+  F1AP_LIB_FIND_IE(F1AP_UEContextModificationRequiredIEs_t, ie, &in->protocolIEs.list, F1AP_ProtocolIE_ID_id_Cause, true);
+
+  for (int i = 0; i < in->protocolIEs.list.count; ++i) {
+    ie = in->protocolIEs.list.array[i];
+    AssertError(ie != NULL, return false, "in->protocolIEs.list.array[i] is NULL");
+    switch (ie->id) {
+      case F1AP_ProtocolIE_ID_id_gNB_CU_UE_F1AP_ID:
+        _EQ_CHECK_INT(ie->value.present, F1AP_UEContextModificationRequiredIEs__value_PR_GNB_CU_UE_F1AP_ID);
+        out->gNB_CU_ue_id = ie->value.choice.GNB_CU_UE_F1AP_ID;
+        break;
+      case F1AP_ProtocolIE_ID_id_gNB_DU_UE_F1AP_ID:
+        _EQ_CHECK_INT(ie->value.present, F1AP_UEContextModificationRequiredIEs__value_PR_GNB_DU_UE_F1AP_ID);
+        out->gNB_DU_ue_id = ie->value.choice.GNB_DU_UE_F1AP_ID;
+        break;
+      case F1AP_ProtocolIE_ID_id_DUtoCURRCInformation:
+        _EQ_CHECK_INT(ie->value.present, F1AP_UEContextModificationRequiredIEs__value_PR_DUtoCURRCInformation);
+        out->du_to_cu_rrc_information = calloc_or_fail(1, sizeof(*out->du_to_cu_rrc_information));
+        _F1_CHECK_EXP(decode_du_to_cu_rrc_info(out->du_to_cu_rrc_information, &ie->value.choice.DUtoCURRCInformation));
+        break;
+      case F1AP_ProtocolIE_ID_id_Cause:
+        _EQ_CHECK_INT(ie->value.present, F1AP_UEContextModificationRequiredIEs__value_PR_Cause);
+        _F1_CHECK_EXP(decode_f1ap_cause(ie->value.choice.Cause, &out->cause, &out->cause_value));
+        break;
+      default:
+        PRINT_ERROR("F1AP_ProtocolIE_ID_id %ld unknown, skipping\n", ie->id);
+        break;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * @brief F1 UE Context Modification Required deep copy
+ */
+f1ap_ue_context_modif_required_t cp_ue_context_modif_required(const f1ap_ue_context_modif_required_t *orig)
+{
+  f1ap_ue_context_modif_required_t cp = {
+      .gNB_CU_ue_id = orig->gNB_CU_ue_id,
+      .gNB_DU_ue_id = orig->gNB_DU_ue_id,
+      .cause = orig->cause,
+      .cause_value = orig->cause_value,
+  };
+
+  if (orig->du_to_cu_rrc_information) {
+    f1ap_du_to_cu_rrc_info_t du2cu = cp_du_to_cu_rrc_info(orig->du_to_cu_rrc_information);
+    _F1_MALLOC(cp.du_to_cu_rrc_information, du2cu);
+  }
+
+  return cp;
+}
+
+/**
+ * @brief F1 UE Context Modification Required equality check
+ */
+bool eq_ue_context_modif_required(const f1ap_ue_context_modif_required_t *a, const f1ap_ue_context_modif_required_t *b)
+{
+  _EQ_CHECK_INT(a->gNB_CU_ue_id, b->gNB_CU_ue_id);
+  _EQ_CHECK_INT(a->gNB_DU_ue_id, b->gNB_DU_ue_id);
+  _EQ_CHECK_OPTIONAL_PTR(a, b, du_to_cu_rrc_information);
+  _F1_CHECK_EXP(!a->du_to_cu_rrc_information || eq_du_to_cu_rrc_info(a->du_to_cu_rrc_information, b->du_to_cu_rrc_information));
+  _EQ_CHECK_INT(a->cause, b->cause);
+  _EQ_CHECK_LONG(a->cause_value, b->cause_value);
+  return true;
+}
+
+/**
+ * @brief Free Allocated F1 UE Context Modification Required
+ */
+void free_ue_context_modif_required(f1ap_ue_context_modif_required_t *required)
+{
+  if (required->du_to_cu_rrc_information)
+    free_du_to_cu_rrc_info(required->du_to_cu_rrc_information);
+  free(required->du_to_cu_rrc_information);
 }
 
 /*

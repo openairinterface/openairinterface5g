@@ -1000,7 +1000,7 @@ void ue_context_modification_request(const f1ap_ue_context_mod_req_t *req)
 
     /* Encode CellGroupConfig for transparent forwarding in the DU to CU trasnfer IE
      * CU will forward these encoded bytes directly to UE without decode/re-encode cycles */
-    resp.du_to_cu_rrc_info = calloc_or_fail(1, sizeof(du_to_cu_rrc_information_t));
+    resp.du_to_cu_rrc_info = calloc_or_fail(1, sizeof(*resp.du_to_cu_rrc_info));
     resp.du_to_cu_rrc_info->cell_group_config = encode_cellgroup_config(new_CellGroup);
 
     // Replace reconfigCellGroup with new_CellGroup (now contains complete config with spCellConfig restored)
