@@ -425,6 +425,7 @@ int nr_ri_from_index(uint8_t ri_restriction, int ri_index);
 uint16_t nr_get_csi_bitlen(nr_csi_report_t *csi_report);
 uint8_t configure_csi1_beta_offsets(const NR_UCI_OnPUSCH_t *uci_config, int n_bits);
 uint8_t configure_csi2_beta_offsets(const NR_UCI_OnPUSCH_t *uci_config, int n_bits);
+uint8_t configure_harq_beta_offset(const NR_UCI_OnPUSCH_t *uci_config, int n_bits);
 uint32_t compute_PDU_length(uint32_t num_TLV, uint32_t total_length);
 
 rnti_t nr_get_ra_rnti(uint8_t s_id, uint8_t t_id, uint8_t f_id, uint8_t ul_carrier_id);
