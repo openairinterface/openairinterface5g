@@ -4253,7 +4253,7 @@ bool nr_mac_ue_is_active(const NR_UE_info_t *ue)
   return true;
 }
 
-#define LINK_FAILURE_REQ_GRACE 10000
+#define LINK_FAILURE_REQ_GRACE 3000
 #define LINK_FAILURE_TIMEOUT 30000
 void nr_mac_trigger_link_failure(NR_UE_info_t *UE)
 {
@@ -4307,7 +4307,7 @@ bool nr_mac_check_link_failure(gNB_MAC_INST *nrmac, NR_UE_info_t *UE)
   /* trigger once: trigger when link_failure_timer == LINK_FAILURE_REQ_GRACE( we
    * wait for a UE release command from upper layers), and UE is automatically
    * released when no answer after LINK_FAILURE_REQ_GRACE */
-  if (sched_ctrl->link_failure_timer == LINK_FAILURE_REQ_GRACE) {
+  if (sched_ctrl->link_failure_timer == (LINK_FAILURE_REQ_GRACE << UE->current_UL_BWP.scs)) {
     LOG_W(MAC, "UE %04x: request release after link failure timer expiry\n", UE->rnti);
     bool requested = nr_mac_request_release_ue(nrmac, UE->rnti);
     if (!requested)
