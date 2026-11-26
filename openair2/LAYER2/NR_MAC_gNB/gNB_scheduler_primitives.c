@@ -4279,20 +4279,28 @@ void nr_mac_reset_link_failure(NR_UE_sched_ctrl_t *sched_ctrl)
 /* \brief trigger a release request towards the CU.
  * \returns true if release was requested, else false (in which case the CU
  * does not know the UE, and we can safely remove it). */
-bool nr_mac_request_release_ue(const gNB_MAC_INST *nrmac, int rnti)
+bool nr_mac_request_release_ue(const gNB_MAC_INST *nrmac, NR_UE_info_t *UE)
 {
-  if (!du_exists_f1_ue_data(rnti)) {
-    LOG_W(NR_MAC, "UE %04x: no CU-UE ID stored, cannot request release\n", rnti);
+  if (!du_exists_f1_ue_data(UE->rnti)) {
+    LOG_W(NR_MAC, "UE %04x: no CU-UE ID stored, cannot request release\n", UE->rnti);
     return false;
   }
-  f1_ue_data_t ue_data = du_get_f1_ue_data(rnti);
+  f1_ue_data_t ue_data = du_get_f1_ue_data(UE->rnti);
   f1ap_ue_context_rel_req_t request = {
     .gNB_CU_ue_id = ue_data.secondary_ue,
-    .gNB_DU_ue_id = rnti,
+    .gNB_DU_ue_id = UE->rnti,
     .cause = F1AP_CAUSE_RADIO_NETWORK,
     .cause_value = F1AP_CauseRadioNetwork_rl_failure_rlc,
   };
   nrmac->mac_rrc.ue_context_release_request(&request);
+
+  NR_UE_sched_ctrl_t *sched_ctrl = &UE->UE_sched_ctrl;
+  if (!sched_ctrl->link_failure) {
+    // link_failure encodes also the time for automatic release when CU doesn't answer
+    sched_ctrl->link_failure = true;
+    // avoid double release send by reducing the timer by 1
+    sched_ctrl->link_failure_timer = (LINK_FAILURE_REQ_GRACE << UE->current_UL_BWP.scs) - 1;
+  }
   return true;
 }
 
@@ -4309,7 +4317,7 @@ bool nr_mac_check_link_failure(gNB_MAC_INST *nrmac, NR_UE_info_t *UE)
    * released when no answer after LINK_FAILURE_REQ_GRACE */
   if (sched_ctrl->link_failure_timer == (LINK_FAILURE_REQ_GRACE << UE->current_UL_BWP.scs)) {
     LOG_W(MAC, "UE %04x: request release after link failure timer expiry\n", UE->rnti);
-    bool requested = nr_mac_request_release_ue(nrmac, UE->rnti);
+    bool requested = nr_mac_request_release_ue(nrmac, UE);
     if (!requested)
       sched_ctrl->link_failure_timer = 0; /* force expiry */
   }
