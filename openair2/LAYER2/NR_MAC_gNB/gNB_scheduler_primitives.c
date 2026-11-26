@@ -3147,7 +3147,7 @@ static void gnb_rlf_handler(int rnti)
   if (sched_ctrl->rlc_max_retx_cnt >= RLC_MAX_RETX_RELEASE_THRESHOLD) {
     LOG_W(NR_MAC, "UE %04x: RLF threshold reached, triggering link failure\n", rnti);
     // if the UE does not come back, will eventually trigger UE context release request
-    nr_mac_trigger_link_failure(&UE->UE_sched_ctrl, UE->current_UL_BWP.scs);
+    nr_mac_trigger_link_failure(UE);
   }
 }
 
@@ -3859,7 +3859,7 @@ void nr_mac_update_timers(gNB_MAC_INST *mac, nr_cell_sched_t *cell)
     }
 
     /* check if link failure and trigger release request if necessary */
-    if (nr_mac_check_link_failure(mac, UE->rnti, sched_ctrl)) {
+    if (nr_mac_check_link_failure(mac, UE)) {
       to_release[num_release++] = (ue_release_t){.rnti = UE->rnti, .send_complete = false};
       continue;
     }
@@ -3871,7 +3871,7 @@ void nr_mac_update_timers(gNB_MAC_INST *mac, nr_cell_sched_t *cell)
     if (nr_timer_tick(&sched_ctrl->transm_timeout)) {
       nr_timer_stop(&sched_ctrl->transm_timeout);
       LOG_W(NR_MAC, "UE %04x link failure after transmission timeout\n", UE->rnti);
-      nr_mac_trigger_link_failure(sched_ctrl, UE->current_DL_BWP.scs);
+      nr_mac_trigger_link_failure(UE);
     }
     if (nr_timer_tick(&sched_ctrl->tci_beam_switch)) {
       nr_timer_stop(&sched_ctrl->tci_beam_switch);
@@ -3887,7 +3887,7 @@ void nr_mac_update_timers(gNB_MAC_INST *mac, nr_cell_sched_t *cell)
     NR_UE_sched_ctrl_t *sched_ctrl = &UE->UE_sched_ctrl;
     if (nr_mac_check_release(sched_ctrl)) {
       to_release[num_release++] = (ue_release_t){.rnti = UE->rnti, .send_complete = true};
-    } else if (nr_mac_check_link_failure(mac, UE->rnti, sched_ctrl)) {
+    } else if (nr_mac_check_link_failure(mac, UE)) {
       to_release[num_release++] = (ue_release_t){.rnti = UE->rnti, .send_complete = false};
     }
   }
@@ -4255,8 +4255,9 @@ bool nr_mac_ue_is_active(const NR_UE_info_t *ue)
 
 #define LINK_FAILURE_REQ_GRACE 10000
 #define LINK_FAILURE_TIMEOUT 30000
-void nr_mac_trigger_link_failure(NR_UE_sched_ctrl_t *sched_ctrl, NR_SubcarrierSpacing_t subcarrier_spacing)
+void nr_mac_trigger_link_failure(NR_UE_info_t *UE)
 {
+  NR_UE_sched_ctrl_t *sched_ctrl = &UE->UE_sched_ctrl;
   if (sched_ctrl->link_failure) {
     /* already running */
     return;
@@ -4264,7 +4265,7 @@ void nr_mac_trigger_link_failure(NR_UE_sched_ctrl_t *sched_ctrl, NR_SubcarrierSp
   sched_ctrl->link_failure = true;
   // LINK_FAILURE_TIMEOUT ms till triggering release request
   // LINK_FAILURE_REQ_GRACE ms till automatically released after request
-  sched_ctrl->link_failure_timer = (LINK_FAILURE_REQ_GRACE + LINK_FAILURE_TIMEOUT) << subcarrier_spacing;
+  sched_ctrl->link_failure_timer = (LINK_FAILURE_REQ_GRACE + LINK_FAILURE_TIMEOUT) << UE->current_UL_BWP.scs;
 }
 
 void nr_mac_reset_link_failure(NR_UE_sched_ctrl_t *sched_ctrl)
@@ -4296,8 +4297,9 @@ bool nr_mac_request_release_ue(const gNB_MAC_INST *nrmac, int rnti)
 }
 
 // returns true if the UE must be dropped (nr_mac_release_ue()) by the caller
-bool nr_mac_check_link_failure(gNB_MAC_INST *nrmac, int rnti, NR_UE_sched_ctrl_t *sched_ctrl)
+bool nr_mac_check_link_failure(gNB_MAC_INST *nrmac, NR_UE_info_t *UE)
 {
+  NR_UE_sched_ctrl_t *sched_ctrl = &UE->UE_sched_ctrl;
   if (!sched_ctrl->link_failure)
     return false;
   if (sched_ctrl->link_failure_timer > 0)
@@ -4306,13 +4308,13 @@ bool nr_mac_check_link_failure(gNB_MAC_INST *nrmac, int rnti, NR_UE_sched_ctrl_t
    * wait for a UE release command from upper layers), and UE is automatically
    * released when no answer after LINK_FAILURE_REQ_GRACE */
   if (sched_ctrl->link_failure_timer == LINK_FAILURE_REQ_GRACE) {
-    LOG_W(MAC, "UE %04x: request release after link failure timer expiry\n", rnti);
-    bool requested = nr_mac_request_release_ue(nrmac, rnti);
+    LOG_W(MAC, "UE %04x: request release after link failure timer expiry\n", UE->rnti);
+    bool requested = nr_mac_request_release_ue(nrmac, UE->rnti);
     if (!requested)
       sched_ctrl->link_failure_timer = 0; /* force expiry */
   }
   if (sched_ctrl->link_failure_timer == 0) {
-    LOG_W(NR_MAC, "UE %04x: no answer for release request, dropping UE\n", rnti);
+    LOG_W(NR_MAC, "UE %04x: no answer for release request, dropping UE\n", UE->rnti);
     return true;
   }
   return false;
