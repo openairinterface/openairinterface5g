@@ -79,7 +79,6 @@ int nr_ulsch_pre_encoding(NR_UL_UE_HARQ_t *harq_process,
     @param[in] G array of Gs
     @param[in] nb_ulsch number of uplink shared channels
     @param[in] ULSCH_ids array of uplink shared channel ids
-    @param[out] f array of encoder outputs (packed bits), one per ULSCH, of nr_ulsch_f_size(G) bytes, 64 bytes aligned
     @returns 0 on success, -1 on unsuccessful decoding
 */
 int nr_ulsch_encoding(PHY_VARS_NR_UE *ue,
@@ -88,14 +87,7 @@ int nr_ulsch_encoding(PHY_VARS_NR_UE *ue,
                       const uint8_t slot,
                       unsigned int *G,
                       int nb_ulsch,
-                      uint8_t *ULSCH_ids,
-                      uint8_t **f);
-
-/// bytes of the encoder output of G bits: the encoder ORs 64-bit words and can write one word beyond G
-static inline size_t nr_ulsch_f_size(unsigned int G)
-{
-  return (G + 511) / 512 * 64 + 64;
-}
+                      uint8_t *ULSCH_ids);
 
 /** \brief Top-level entry point for SLSCH encoding in UE: LDPC encoding of the single
     transport block carried by the PSSCH of this slot.
@@ -105,7 +97,6 @@ static inline size_t nr_ulsch_f_size(unsigned int G)
     @param[in] frame frame index
     @param[in] slot slot index
     @param[in] G number of coded bits available on the PSSCH
-    @param[out] f encoder output (packed bits), of nr_ulsch_f_size(G) bytes, 64 bytes aligned
     @returns 0 on success, -1 on unsuccessful encoding
 */
 int nr_slsch_encoding(PHY_VARS_NR_UE *ue,
@@ -113,8 +104,7 @@ int nr_slsch_encoding(PHY_VARS_NR_UE *ue,
                       uint8_t harq_pid,
                       const uint32_t frame,
                       const uint8_t slot,
-                      unsigned int G,
-                      uint8_t *f);
+                      unsigned int G);
 
 int nr_slsch_decoding(struct PHY_VARS_NR_UE_s *UE,
                       uint8_t UE_id,

@@ -21,6 +21,10 @@ typedef struct {
   int payload_AB_size;
   /// Number of bits of payload_AB with the CRC (B in TS 38.212 5.2.2)
   uint32_t B;
+  /// Pointers to transport block segments
+  uint8_t **c;
+  /// Rate matching (Interleaving) outputs (TS 36.212 V15.4.0, Sec 5.4.2.2 p. 30)
+  uint8_t *f;
   /// Number of code segments
   uint32_t C;
   /// Number of bits in code segments

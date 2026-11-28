@@ -429,15 +429,12 @@ int main(int argc, char **argv)
   /////////////////////////ULSCH coding/////////////////////////
   ///////////
   unsigned int G = available_bits;
-  uint8_t ulsch_f[nr_ulsch_f_size(G)] __attribute__((aligned(64)));
-  memset(ulsch_f, 0, sizeof(ulsch_f));
 
   if (input_fd == NULL) {
     uint8_t ULSCH_ids[] = {0};
-    uint8_t *f_tb[] = {ulsch_f};
     const nfapi_nr_ue_pusch_pdu_t *p = &ulsch_ue->pusch_pdu;
     nr_ulsch_pre_encoding(harq_process_ul_ue, p->pusch_data.tb_size, p->nrOfLayers, p->ldpcBaseGraph);
-    nr_ulsch_encoding(UE, ulsch_ue, 0, 0, &G, 1, ULSCH_ids, f_tb);
+    nr_ulsch_encoding(UE, ulsch_ue, 0, 0, &G, 1, ULSCH_ids);
   }
   
   printf("\n");
@@ -481,7 +478,7 @@ int main(int argc, char **argv)
         memset(llr, 0, (8 * ((3 * 8 * 6144) + 12)) * sizeof(int16_t));
         gNB->ulsch[k].harq_process->harq_to_be_cleared = true;
         for (i = 0; i < available_bits; i++) {
-          const int bit = (ulsch_f[i >> 3] >> (i & 7)) & 1;
+          const int bit = (harq_process_ul_ue->f[i >> 3] >> (i & 7)) & 1;
           llr[i] = quantize(sigma / 4.0 / 4.0, (bit ? -1.0 : 1.0) + sigma * gaussdouble(0.0, 1.0), qbits); // BPSK
           if ((llr[i] < 0) != bit)
             errors_bit_uncoded++;

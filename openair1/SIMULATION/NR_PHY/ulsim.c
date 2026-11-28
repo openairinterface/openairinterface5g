@@ -27,7 +27,6 @@
 #include "PHY/NR_TRANSPORT/nr_transport_common_proto.h"
 #include "PHY/NR_TRANSPORT/nr_ulsch.h"
 #include "PHY/NR_UE_TRANSPORT/nr_transport_ue.h"
-#include "PHY/NR_UE_TRANSPORT/nr_transport_proto_ue.h"
 #include "PHY/TOOLS/tools_defs.h"
 #include "PHY/defs_RU.h"
 #include "PHY/defs_gNB.h"
@@ -789,8 +788,6 @@ int main(int argc, char *argv[])
 
   init_nr_ue_transport(UE);
   init_nr_ue_phy_cpu_stats(&UE->phy_cpu_stats);
-  UE->phy_sim_ulsch_f =
-      calloc_or_fail(1, nr_ulsch_f_size(UE->frame_parms.N_RB_UL * NR_SYMBOLS_PER_SLOT * NR_NB_SC_PER_RB * 8 * NR_MAX_NB_LAYERS));
 
   //Configure UE
   int capability_rx2tx = 3;
@@ -1616,7 +1613,7 @@ int main(int argc, char *argv[])
         }
 
         for (i = 0; i < available_bits; i++) {
-          const uint8_t current_bit = (UE->phy_sim_ulsch_f[i / 8] >> (i & 7)) & 1;
+          const uint8_t current_bit = (UE->ul_harq_processes[harq_pid].f[i / 8] >> (i & 7)) & 1;
           if (((current_bit == 0) && (pusch_vars->ulsch_llrs[i] <= 0)) || ((current_bit == 1) && (pusch_vars->ulsch_llrs[i] >= 0))) {
             errors_scrambling[round]++;
           }
@@ -1820,7 +1817,6 @@ int main(int argc, char *argv[])
   free_nr_ue_phy_cpu_stats(&UE->phy_cpu_stats);
   term_nr_ue_signal(UE);
 
-  free(UE->phy_sim_ulsch_f);
   free(nrPHY_vars_UE_g[0][0]);
   free(nrPHY_vars_UE_g[0]);
   free(nrPHY_vars_UE_g);
