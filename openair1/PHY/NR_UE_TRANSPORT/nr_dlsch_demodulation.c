@@ -724,10 +724,11 @@ uint32_t nr_rx_pdsch(PHY_VARS_NR_UE *ue,
   const uint32_t rx_size_symbol = ceil_mod(freq_alloc->num_rbs * NR_NB_SC_PER_RB, 16);
   __attribute__((aligned(64))) c16_t dl_ch_estimates_ext[matrixSz][rx_size_symbol];
 
-  // Use ML-based LLR for 2-layer MIMO with QPSK/16QAM/64QAM (nl==2, qamModOrder<=6).
-  // Controlled by ue->do_ml (set via -E flag in dlsim, or ue->do_ml in the UE struct).
-  // When false (default), MMSE equalization is used for all configurations.
-  bool do_ml = ue->do_ml;
+  // ml: joint ML LLR for 2-layer QPSK/16QAM/64QAM. lbest additionally covers 2-layer 256QAM
+  // (otherwise MMSE + single-layer LLR). MMSE (default) for everything else, including 3-4 layers.
+  const bool do_ml = ue->pdsch_mimo_rx != NR_PDSCH_RX_MMSE;
+  const bool lbest_gate = ue->pdsch_mimo_rx == NR_PDSCH_RX_LBEST;
+  const bool ml256 = lbest_gate;
 
   // Reinterpret flat dl_ch_estimates_ext as [nl][nbRx][rx_size_symbol]
   c16_t(*chFext)[nbRx][rx_size_symbol] = (void *)dl_ch_estimates_ext;
@@ -872,14 +873,14 @@ uint32_t nr_rx_pdsch(PHY_VARS_NR_UE *ue,
     }
     // Output shift: half channel energy (log2|h|^2/2) + MRC antenna gain.
     // Single-layer adds +1 guard bit (raw peak); multi-layer uses median so no guard needed.
-    // 2-layer ML: mod-order-dependent offset (nr_ml_llr_maxh_off) so the ML LLRs don't saturate at
-    // low mod orders. The linear MMSE (nr_dlsch_mmse) keeps the plain level.
+    // 2-layer ML / L-best: mod-order-dependent offset (nr_ml_llr_maxh_off) so the near-ML LLRs don't
+    // saturate at low mod orders. The linear MMSE (nr_dlsch_mmse) keeps the plain level.
     if (nl == 1)
       *log2_maxh = (log2_approx(avgs) >> 1) + 1 + log2_approx(nbRx >> 1);
     else if (!do_ml)
       *log2_maxh = (log2_approx(avgs) >> 1) + log2_approx(nbRx >> 1);
     else
-      *log2_maxh = (log2_approx(avgs) >> 1) + nr_ml_llr_maxh_off(dlsch->cw_info.qamModOrder, false) + log2_approx(nbRx >> 1);
+      *log2_maxh = (log2_approx(avgs) >> 1) + nr_ml_llr_maxh_off(dlsch->cw_info.qamModOrder, lbest_gate) + log2_approx(nbRx >> 1);
     LOG_D(PHY, "[DLSCH] AbsSubframe %d.%d log2_maxh = %d (%d)\n", frame % 1024, nr_slot_rx, *log2_maxh, avgs);
 #if T_TRACER
     T(T_UE_PHY_PDSCH_ENERGY,
@@ -986,8 +987,9 @@ uint32_t nr_rx_pdsch(PHY_VARS_NR_UE *ue,
   const int llr_per_symbol = nb_re_pdsch * qamModOrder;
 
   start_meas_nr_ue_phy(ue, DLSCH_LLR_LAYER_DEMAP_STATS);
-  if (nl == 2 && qamModOrder <= 6 && do_ml) {
-    // 2-layer QPSK/16QAM/64QAM: joint ML-LLR using inter-layer Tx correlation
+  if (nl == 2 && do_ml && (qamModOrder <= 6 || (qamModOrder == 8 && ml256))) {
+    // 2-layer QPSK/16QAM/64QAM (and 256QAM with the lbest receiver):
+    // joint ML-LLR using inter-layer Tx correlation
     // rho_dl is laid out as [nl*nl][rx_size_symbol]:
     // index 1 = rho[0][1], index nl (=2) = rho[1][0]
     // padded to 16 REs: the SIMD ML LLR kernels write whole groups of REs
@@ -1003,7 +1005,7 @@ uint32_t nr_rx_pdsch(PHY_VARS_NR_UE *ue,
                       rho_dl[nl],
                       nb_re_pdsch,
                       qamModOrder,
-                      false);
+                      lbest_gate);
     stop_meas_nr_ue_phy(ue, DLSCH_LLR_STATS);
 
     int16_t *p_symllr[2] = {sym_llr[0], sym_llr[1]};
