@@ -143,14 +143,11 @@ int nr_dl_beam_select_default(NR_beam_info_t *beam_info,
 
 void nr_dl_mcs_select_default(const nr_cell_sched_t *cell, nr_dl_candidate_t *candidates, int n_candidates)
 {
-  const NR_bler_options_t *bo = &cell->dl_bler;
   FOR_EACH_CANDIDATE(cand, candidates, n_candidates)
   {
     int mcs;
     if (cand->is_retx) {
       mcs = cand->current_mcs; /* retx MCS is fixed by the HARQ round */
-    } else if (bo->harq_round_max == 1) {
-      abort(); // implemented in later commit
     } else {
       mcs = get_mcs_from_SINRx10(cand->mcs_table, cand->snrx10, cand->sched_pdsch.nrOfLayers);
       mcs = max(cell->dl_bler.min_mcs, min(cell->dl_bler.max_mcs, mcs));
