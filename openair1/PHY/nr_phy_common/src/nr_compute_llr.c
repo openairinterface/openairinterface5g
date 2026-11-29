@@ -43,6 +43,20 @@ int nr_mmse_llr_maxh_off(int mod_order)
   (void)mod_order; // one value fits all orders today; kept per-order like nr_ml_llr_maxh_off
   return -3;
 }
+
+// Channel-level part of log2_maxh for the 2-layer receivers, from avgs = the largest per-antenna,
+// per-layer channel energy |h|^2. The usual (log2 avgs) / 2 lets rxdataF_comp, ch_mag and rho grow
+// with the channel amplitude; the 2-layer metrics (ML / L-best search, MMSE Gram inverse) are
+// quadratic in them and overflow int16 once the input runs hotter than the level the offsets above
+// were tuned at (log2 avgs ~ 18 in nr_ulsim). Above that level, track the full log2 avgs, which holds
+// the input level constant. nr_ulsim -K, fixed noise floor, 4 RX 64QAM MCS 27 L-best: UE power
+// +12 dB took the first-round BLER from 0.19 to 0.95 with (log2 avgs) / 2 alone, and to 0 with the cap.
+int nr_2layer_log2_maxh(int avgs)
+{
+  const int l = log2_approx(avgs);
+  return max(l >> 1, l - NR_2LAYER_LOG2_AVGS_NOMINAL / 2);
+}
+
 void nr_compute_llr(c16_t *rxdataF_comp,
                     c16_t *ch_mag,
                     c16_t *ch_magb,

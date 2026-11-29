@@ -27,6 +27,16 @@ void nr_256qam_llr(const c16_t *rxdataF_comp,
  */
 int nr_ml_llr_maxh_off(int mod_order, int lbest);
 int nr_mmse_llr_maxh_off(int mod_order);
+
+/// log2_approx(avgs) at the input level the 2-layer offsets were tuned at (nr_ulsim default level)
+#define NR_2LAYER_LOG2_AVGS_NOMINAL 18
+/**
+ * @brief Channel-level part of log2_maxh for the 2-layer receivers: (log2 avgs) / 2 up to the
+ * nominal input level, the full log2 avgs above it, so a hotter input cannot overflow the
+ * quadratic 2-layer metrics. Add the receiver offset and the antenna-gain term.
+ */
+int nr_2layer_log2_maxh(int avgs);
+
 void nr_compute_llr(c16_t *rxdataF_comp,
                     c16_t *ch_mag,
                     c16_t *ch_magb,
