@@ -511,53 +511,37 @@ uint8_t nr_matrix_inverse(int32_t size,
  */
 static void nr_dlsch_mmse(uint32_t pdsch_buf_size_max,
                           uint32_t rx_size_symbol,
-                          unsigned char n_rx,
                           unsigned char nl, // number of layer
                           c16_t rxdataF_comp[nl][pdsch_buf_size_max],
                           c16_t dl_ch_mag[][pdsch_buf_size_max],
                           c16_t dl_ch_magb[][pdsch_buf_size_max],
                           c16_t dl_ch_magr[][pdsch_buf_size_max],
-                          c16_t dl_ch_estimates_ext[][rx_size_symbol],
                           unsigned char mod_order,
                           int shift,
                           int length,
-                          uint32_t noise_var)
+                          uint32_t noise_var,
+                          c16_t rho[nl * nl][pdsch_buf_size_max])
 {
   uint32_t nb_rb_0 = (length + 11) / 12;
   c16_t determ_fin[12 * nb_rb_0] __attribute__((aligned(32)));
 
-  ///Allocate H^*H matrix elements and sub elements
-  c16_t conjH_H_elements_data[n_rx][nl][nl][12 * nb_rb_0];
+  // H^H H (scaled by 1/2^shift) = the nl x nl Gram already computed by the channel compensation:
+  // rho[i * nl + j] = Sum_rx conj(ch_i) * ch_j. conjH_H[ctx][rtx] = conj(ch_rtx) * ch_ctx = rho[rtx * nl + ctx].
+  c16_t conjH_H_elements_data[nl][nl][12 * nb_rb_0] __attribute__((aligned(32)));
   memset(conjH_H_elements_data, 0, sizeof(conjH_H_elements_data));
-  c16_t *conjH_H_elements[n_rx][nl][nl];
-  for (int aarx = 0; aarx < n_rx; aarx++)
-    for (int rtx = 0; rtx < nl; rtx++)
-      for (int ctx = 0; ctx < nl; ctx++)
-        conjH_H_elements[aarx][rtx][ctx] = conjH_H_elements_data[aarx][rtx][ctx];
-
-  //Compute H^*H matrix elements and sub elements:(1/2^log2_maxh)*conjH_H_elements
-  for (int rtx = 0; rtx < nl; rtx++) {//row
-    for (int ctx = 0; ctx < nl; ctx++) {//column
-      for (int aarx = 0; aarx < n_rx; aarx++)  {
-        c16_t *ch0r = dl_ch_estimates_ext[rtx * n_rx + aarx];
-        c16_t *ch0c = dl_ch_estimates_ext[ctx * n_rx + aarx];
-        mult_cpx_conj_vector(ch0r,
-                            ch0c,
-                            conjH_H_elements[aarx][ctx][rtx], // sic
-                            nb_rb_0 * NR_NB_SC_PER_RB,
-                            shift);
-        if (aarx != 0)
-          nr_a_sum_b(conjH_H_elements[0][ctx][rtx], conjH_H_elements[aarx][ctx][rtx], nb_rb_0);
-      }
+  c16_t *conjH_H_elements[nl][nl];
+  for (int rtx = 0; rtx < nl; rtx++)
+    for (int ctx = 0; ctx < nl; ctx++) {
+      conjH_H_elements[ctx][rtx] = conjH_H_elements_data[ctx][rtx];
+      memcpy(conjH_H_elements[ctx][rtx], rho[rtx * nl + ctx], length * sizeof(c16_t));
     }
-  }
 
   // Add noise_var such that: H^h * H + noise_var * I
   if (noise_var != 0) {
     const int16_t noise_var_q15 = noise_var >> shift > INT16_MAX ? INT16_MAX : noise_var >> shift;
     simde__m128i nvar_128i = simde_mm_set_epi16(0, noise_var_q15, 0, noise_var_q15, 0, noise_var_q15, 0, noise_var_q15);
     for (int p = 0; p < nl; p++) {
-      simde__m128i *conjH_H_128i = (simde__m128i *)conjH_H_elements[0][p][p];
+      simde__m128i *conjH_H_128i = (simde__m128i *)conjH_H_elements[p][p];
       for (int k = 0; k < 3 * nb_rb_0; k++) {
         conjH_H_128i[0] = simde_mm_add_epi16(conjH_H_128i[0], nvar_128i);
         conjH_H_128i++;
@@ -576,7 +560,7 @@ static void nr_dlsch_mmse(uint32_t pdsch_buf_size_max,
 
   int fp_flag = 1;//0: float point calc 1: Fixed point calc
   nr_matrix_inverse(nl,
-                    conjH_H_elements[0], // Input matrix
+                    conjH_H_elements, // Input matrix
                     inv_H_h_H, // Inverse
                     determ_fin, // determin
                     nb_rb_0,
@@ -765,7 +749,9 @@ uint32_t nr_rx_pdsch(PHY_VARS_NR_UE *ue,
   uint8_t pilots = (dlsch_config->dlDmrsSymbPos >> symbol) & 1;
   uint8_t config_type = dlsch_config->dmrsConfigType;
 
-  const bool need_rho = do_ml ? (nl == 2 && dlsch_config->cw_info->qamModOrder <= 6) : false;
+  // rho = full nl x nl Gram (H^H H): every multi-layer receiver (ML / L-best search and the
+  // linear MMSE) reads it. Single-layer (MRC) needs no rho.
+  const bool need_rho = (nl >= 2);
 
   int nb_rb_pdsch = freq_alloc->num_rbs;
   uint32_t csi_res_bitmap = build_csi_overlap_bitmap(dlsch_config, symbol);
@@ -962,37 +948,22 @@ uint32_t nr_rx_pdsch(PHY_VARS_NR_UE *ue,
   // MRC is performed inline by nr_channel_compensation; apply MMSE for multi-layer
   start_meas_nr_ue_phy(ue, DLSCH_MRC_MMSE_STATS);
   const uint8_t qamModOrder = dlsch->cw_info.qamModOrder;
-  if ((nl > 2) || (nl == 2 && !do_ml)) {
+  if (nl > 2) {
     nr_dlsch_mmse(pdsch_buf_size_max,
                   rx_size_symbol,
-                  nbRx,
                   nl,
                   rxdataF_comp,
                   dl_ch_mag,
                   dl_ch_magb,
                   dl_ch_magr,
-                  dl_ch_estimates_ext,
                   qamModOrder,
                   *log2_maxh,
                   nb_re_pdsch,
-                  nvar);
-  } else if ((nl == 2) && (qamModOrder > 6) && do_ml) {
-    nr_mmse_2layers(p_rxComp,
-                    rx_size_symbol,
-                    pdsch_buf_size_max,
-                    nbRx,
-                    nl,
-                    dl_ch_mag,
-                    dl_ch_magb,
-                    dl_ch_magr,
-                    chFext,
-                    freq_alloc->num_rbs,
-                    qamModOrder,
-                    *log2_maxh,
-                    0,
-                    nb_re_pdsch,
-                    nvar);
+                  nvar,
+                  rho_dl);
   }
+  // 2-layer MMSE (mmse receiver, or 256QAM with the ml receiver) is fused per RE with its LLR
+  // below (nr_compute_MMSE_llr), so rxdataF_comp stays the MRC output here for nl == 2.
   stop_meas_nr_ue_phy(ue, DLSCH_MRC_MMSE_STATS);
 
   if (meas_enabled) {
@@ -1031,6 +1002,37 @@ uint32_t nr_rx_pdsch(PHY_VARS_NR_UE *ue,
     stop_meas_nr_ue_phy(ue, DLSCH_LLR_STATS);
 
     int16_t *p_symllr[2] = {sym_llr[0], sym_llr[1]};
+    start_meas_nr_ue_phy(ue, DLSCH_LAYER_DEMAPPING);
+    nr_layer_demapping(2, qamModOrder, nb_re_pdsch, p_symllr, llr);
+    stop_meas_nr_ue_phy(ue, DLSCH_LAYER_DEMAPPING);
+  } else if (nl == 2) {
+    // 2-layer linear MMSE, every case the ML branch above did not take (mmse receiver, or 256QAM
+    // with the ml receiver): fused Gram-fed per-RE MMSE (L=1) + per-layer LLR, as in the gNB inner_rx.
+    __attribute__((aligned(32))) int16_t sym_llr[2][llr_per_symbol];
+    int16_t *p_symllr[2] = {sym_llr[0], sym_llr[1]};
+    start_meas_nr_ue_phy(ue, DLSCH_LLR_STATS);
+    nr_compute_MMSE_llr(p_rxComp,
+                        rx_size_symbol,
+                        pdsch_buf_size_max,
+                        nbRx,
+                        nl,
+                        dl_ch_mag,
+                        dl_ch_magb,
+                        dl_ch_magr,
+                        chFext,
+                        freq_alloc->num_rbs,
+                        qamModOrder,
+                        *log2_maxh,
+                        0, // symbol already baked into p_rxComp
+                        nb_re_pdsch,
+                        nvar,
+                        rho_dl[0],
+                        rho_dl[1],
+                        rho_dl[nl],
+                        rho_dl[nl + 1],
+                        p_symllr,
+                        true); // per-symbol scale: keep the per-RE reliability in the LLRs
+    stop_meas_nr_ue_phy(ue, DLSCH_LLR_STATS);
     start_meas_nr_ue_phy(ue, DLSCH_LAYER_DEMAPPING);
     nr_layer_demapping(2, qamModOrder, nb_re_pdsch, p_symllr, llr);
     stop_meas_nr_ue_phy(ue, DLSCH_LAYER_DEMAPPING);

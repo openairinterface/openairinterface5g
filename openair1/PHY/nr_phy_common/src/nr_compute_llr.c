@@ -2569,22 +2569,19 @@ static void nr_det_HhH(c16_t *after_mf_00, // a
   }
 }
 
-/* Zero Forcing Rx function: nr_conjch0_mult_ch1()
- *
- *
- * */
-// TODO: This function is just a wrapper, can be removed.
-static void nr_conjch0_mult_ch1(c16_t *ch0, c16_t *ch1, c16_t *ch0conj_ch1, unsigned short nb_rb, unsigned char output_shift0)
+// Shift that brings the mean of 4 determinants to 2^8: the per-group normalization of nr_mmse_2layers.
+static inline int nr_mmse_det_shift(simde__m128i det)
 {
-  // This function is used to compute multiplications in H_hermitian * H matrix
-  mult_cpx_conj_vector(ch0, ch1, ch0conj_ch1, 12 * nb_rb, output_shift0);
+  uint64_t sum_det = 0;
+  for (int k = 0; k < 4; k++) {
+    sum_det += (((uint32_t *)&det)[k]);
+  }
+  // Add bias to reduce rounding error
+  sum_det = (sum_det + 2) >> 2;
+  return log2_approx(sum_det) - 8;
 }
 
-static simde__m128i nr_comp_muli_sum(simde__m128i input_x,
-                                     simde__m128i input_y,
-                                     simde__m128i input_w,
-                                     simde__m128i input_z,
-                                     simde__m128i det)
+static simde__m128i nr_comp_muli_sum(simde__m128i input_x, simde__m128i input_y, simde__m128i input_w, simde__m128i input_z, int b)
 {
   // complex multiplication (x_re + jx_im)*(y_re + jy_im) = (x_re*y_re - x_im*y_im) + j(x_im*y_re + x_re*y_im)
   // complex multiplication (w_re + jw_im)*(z_re + jz_im) = (w_re*z_re - w_im*z_im) + j(w_im*z_re + w_re*z_im)
@@ -2600,15 +2597,7 @@ static simde__m128i nr_comp_muli_sum(simde__m128i input_x,
 
   // print_ints("rx_re:",(int32_t*)&xy_re_128[0]);
   // print_ints("rx_Img:",(int32_t*)&xy_im_128[0]);
-  // divide by matrix det and convert back to Q15 before packing
-  uint64_t sum_det = 0;
-  for (int k = 0; k < 4; k++) {
-    sum_det += (((uint32_t *)&det)[k]);
-  }
-  // Add bias to reduce rounding error
-  sum_det = (sum_det + 2) >> 2;
-
-  int b = log2_approx(sum_det) - 8;
+  // divide by matrix det (by 2^b, see nr_mmse_det_shift) and convert back to Q15 before packing
   if (b > 0) {
     xy_re_128 = simde_mm_srai_epi32(xy_re_128, b);
     xy_im_128 = simde_mm_srai_epi32(xy_im_128, b);
@@ -2624,295 +2613,48 @@ static simde__m128i nr_comp_muli_sum(simde__m128i input_x,
   return (output);
 }
 
-/* Zero Forcing Rx function: nr_construct_HhH_elements()
- *
- *
- * */
-static void nr_construct_HhH_elements(c16_t *conjch00_ch00,
-                                      c16_t *conjch01_ch01,
-                                      c16_t *conjch11_ch11,
-                                      c16_t *conjch10_ch10, //
-                                      c16_t *conjch20_ch20,
-                                      c16_t *conjch21_ch21,
-                                      c16_t *conjch30_ch30,
-                                      c16_t *conjch31_ch31,
-                                      c16_t *conjch00_ch01, // 00_01
-                                      c16_t *conjch01_ch00, // 01_00
-                                      c16_t *conjch10_ch11, // 10_11
-                                      c16_t *conjch11_ch10, // 11_10
-                                      c16_t *conjch20_ch21,
-                                      c16_t *conjch21_ch20,
-                                      c16_t *conjch30_ch31,
-                                      c16_t *conjch31_ch30,
-                                      c16_t *after_mf_00,
-                                      c16_t *after_mf_01,
-                                      c16_t *after_mf_10,
-                                      c16_t *after_mf_11,
-                                      unsigned short nb_rb)
-{
-  // This function is used to construct the (H_hermitian * H matrix) matrix elements
-  simde__m128i *conjch00_ch00_128 = (simde__m128i *)conjch00_ch00;
-  simde__m128i *conjch01_ch01_128 = (simde__m128i *)conjch01_ch01;
-  simde__m128i *conjch11_ch11_128 = (simde__m128i *)conjch11_ch11;
-  simde__m128i *conjch10_ch10_128 = (simde__m128i *)conjch10_ch10;
-
-  simde__m128i *conjch20_ch20_128 = (simde__m128i *)conjch20_ch20;
-  simde__m128i *conjch21_ch21_128 = (simde__m128i *)conjch21_ch21;
-  simde__m128i *conjch30_ch30_128 = (simde__m128i *)conjch30_ch30;
-  simde__m128i *conjch31_ch31_128 = (simde__m128i *)conjch31_ch31;
-
-  simde__m128i *conjch00_ch01_128 = (simde__m128i *)conjch00_ch01;
-  simde__m128i *conjch01_ch00_128 = (simde__m128i *)conjch01_ch00;
-  simde__m128i *conjch10_ch11_128 = (simde__m128i *)conjch10_ch11;
-  simde__m128i *conjch11_ch10_128 = (simde__m128i *)conjch11_ch10;
-
-  simde__m128i *conjch20_ch21_128 = (simde__m128i *)conjch20_ch21;
-  simde__m128i *conjch21_ch20_128 = (simde__m128i *)conjch21_ch20;
-  simde__m128i *conjch30_ch31_128 = (simde__m128i *)conjch30_ch31;
-  simde__m128i *conjch31_ch30_128 = (simde__m128i *)conjch31_ch30;
-
-  simde__m128i *after_mf_00_128 = (simde__m128i *)after_mf_00;
-  simde__m128i *after_mf_01_128 = (simde__m128i *)after_mf_01;
-  simde__m128i *after_mf_10_128 = (simde__m128i *)after_mf_10;
-  simde__m128i *after_mf_11_128 = (simde__m128i *)after_mf_11;
-
-  for (unsigned short rb = 0; rb < 3 * nb_rb; rb++) {
-    after_mf_00_128[0] = simde_mm_adds_epi16(conjch00_ch00_128[0], conjch10_ch10_128[0]); // 00_00 + 10_10
-    if (conjch20_ch20 != NULL)
-      after_mf_00_128[0] = simde_mm_adds_epi16(after_mf_00_128[0], conjch20_ch20_128[0]);
-    if (conjch30_ch30 != NULL)
-      after_mf_00_128[0] = simde_mm_adds_epi16(after_mf_00_128[0], conjch30_ch30_128[0]);
-
-    after_mf_11_128[0] = simde_mm_adds_epi16(conjch01_ch01_128[0], conjch11_ch11_128[0]); // 01_01 + 11_11
-    if (conjch21_ch21 != NULL)
-      after_mf_11_128[0] = simde_mm_adds_epi16(after_mf_11_128[0], conjch21_ch21_128[0]);
-    if (conjch31_ch31 != NULL)
-      after_mf_11_128[0] = simde_mm_adds_epi16(after_mf_11_128[0], conjch31_ch31_128[0]);
-
-    after_mf_01_128[0] = simde_mm_adds_epi16(conjch00_ch01_128[0], conjch10_ch11_128[0]); // 00_01 + 10_11
-    if (conjch20_ch21 != NULL)
-      after_mf_01_128[0] = simde_mm_adds_epi16(after_mf_01_128[0], conjch20_ch21_128[0]);
-    if (conjch30_ch31 != NULL)
-      after_mf_01_128[0] = simde_mm_adds_epi16(after_mf_01_128[0], conjch30_ch31_128[0]);
-
-    after_mf_10_128[0] = simde_mm_adds_epi16(conjch01_ch00_128[0], conjch11_ch10_128[0]); // 01_00 + 11_10
-    if (conjch21_ch20 != NULL)
-      after_mf_10_128[0] = simde_mm_adds_epi16(after_mf_10_128[0], conjch21_ch20_128[0]);
-    if (conjch31_ch30 != NULL)
-      after_mf_10_128[0] = simde_mm_adds_epi16(after_mf_10_128[0], conjch31_ch30_128[0]);
-
-#ifdef DEBUG_DLSCH_DEMOD
-    if ((rb <= 30)) {
-      printf(" \n construct_HhH_elements \n");
-      print_shorts("after_mf_00_128:", (int16_t *)&after_mf_00_128[0]);
-      print_shorts("after_mf_01_128:", (int16_t *)&after_mf_01_128[0]);
-      print_shorts("after_mf_10_128:", (int16_t *)&after_mf_10_128[0]);
-      print_shorts("after_mf_11_128:", (int16_t *)&after_mf_11_128[0]);
-    }
-#endif
-    conjch00_ch00_128 += 1;
-    conjch10_ch10_128 += 1;
-    conjch01_ch01_128 += 1;
-    conjch11_ch11_128 += 1;
-
-    if (conjch20_ch20 != NULL)
-      conjch20_ch20_128 += 1;
-    if (conjch21_ch21 != NULL)
-      conjch21_ch21_128 += 1;
-    if (conjch30_ch30 != NULL)
-      conjch30_ch30_128 += 1;
-    if (conjch31_ch31 != NULL)
-      conjch31_ch31_128 += 1;
-
-    conjch00_ch01_128 += 1;
-    conjch01_ch00_128 += 1;
-    conjch10_ch11_128 += 1;
-    conjch11_ch10_128 += 1;
-
-    if (conjch20_ch21 != NULL)
-      conjch20_ch21_128 += 1;
-    if (conjch21_ch20 != NULL)
-      conjch21_ch20_128 += 1;
-    if (conjch30_ch31 != NULL)
-      conjch30_ch31_128 += 1;
-    if (conjch31_ch30 != NULL)
-      conjch31_ch30_128 += 1;
-
-    after_mf_00_128 += 1;
-    after_mf_01_128 += 1;
-    after_mf_10_128 += 1;
-    after_mf_11_128 += 1;
-  }
-}
-
-// MMSE Rx function: nr_mmse_2layers()
-uint8_t nr_mmse_2layers(c16_t **rxdataF_comp,
-                        uint32_t buffer_length,
-                        uint32_t pdsch_buf_size_max,
-                        int nb_rx_ant,
-                        int nb_layers,
-                        c16_t ch_mag[nb_layers][pdsch_buf_size_max],
-                        c16_t ch_magb[nb_layers][pdsch_buf_size_max],
-                        c16_t ch_magc[nb_layers][pdsch_buf_size_max],
-                        c16_t ch_estimates_ext[][nb_rx_ant][buffer_length],
-                        unsigned short nb_rb,
-                        unsigned char mod_order,
-                        int shift,
-                        unsigned char symbol,
-                        int length,
-                        uint32_t noise_var)
+// MMSE Rx function: nr_mmse_2layers(). File-local: the only caller is nr_compute_MMSE_llr below;
+// both the UE and gNB reach the 2-layer MMSE exclusively through that fused entry point.
+static uint8_t nr_mmse_2layers(c16_t **rxdataF_comp,
+                               uint32_t buffer_length,
+                               uint32_t pdsch_buf_size_max,
+                               int nb_rx_ant,
+                               int nb_layers,
+                               c16_t ch_mag[nb_layers][pdsch_buf_size_max],
+                               c16_t ch_magb[nb_layers][pdsch_buf_size_max],
+                               c16_t ch_magc[nb_layers][pdsch_buf_size_max],
+                               c16_t ch_estimates_ext[][nb_rx_ant][buffer_length],
+                               unsigned short nb_rb,
+                               unsigned char mod_order,
+                               int shift,
+                               unsigned char symbol,
+                               int length,
+                               uint32_t noise_var,
+                               c16_t *rho00,
+                               c16_t *rho01,
+                               c16_t *rho10,
+                               c16_t *rho11,
+                               bool per_symbol_scale)
 {
   uint32_t nb_rb_0 = length / 12 + ((length % 12) ? 1 : 0);
 
   /* we need at least alignment to 16 bytes, let's put 32 to be sure
    * (maybe not necessary but doesn't hurt)
    */
-  c16_t conjch00_ch01[12 * nb_rb] __attribute__((aligned(32)));
-  c16_t conjch01_ch00[12 * nb_rb] __attribute__((aligned(32)));
-  c16_t conjch10_ch11[12 * nb_rb] __attribute__((aligned(32)));
-  c16_t conjch11_ch10[12 * nb_rb] __attribute__((aligned(32)));
-  c16_t conjch00_ch00[12 * nb_rb] __attribute__((aligned(32)));
-  c16_t conjch01_ch01[12 * nb_rb] __attribute__((aligned(32)));
-  c16_t conjch10_ch10[12 * nb_rb] __attribute__((aligned(32)));
-  c16_t conjch11_ch11[12 * nb_rb] __attribute__((aligned(32)));
-  c16_t conjch20_ch20[12 * nb_rb] __attribute__((aligned(32)));
-  c16_t conjch21_ch21[12 * nb_rb] __attribute__((aligned(32)));
-  c16_t conjch30_ch30[12 * nb_rb] __attribute__((aligned(32)));
-  c16_t conjch31_ch31[12 * nb_rb] __attribute__((aligned(32)));
-  c16_t conjch20_ch21[12 * nb_rb] __attribute__((aligned(32)));
-  c16_t conjch30_ch31[12 * nb_rb] __attribute__((aligned(32)));
-  c16_t conjch21_ch20[12 * nb_rb] __attribute__((aligned(32)));
-  c16_t conjch31_ch30[12 * nb_rb] __attribute__((aligned(32)));
-
   c16_t af_mf_00[12 * nb_rb] __attribute__((aligned(32)));
   c16_t af_mf_01[12 * nb_rb] __attribute__((aligned(32)));
   c16_t af_mf_10[12 * nb_rb] __attribute__((aligned(32)));
   c16_t af_mf_11[12 * nb_rb] __attribute__((aligned(32)));
   uint32_t determ_fin[12 * nb_rb] __attribute__((aligned(32)));
 
-  c16_t *ch00, *ch01, *ch10, *ch11;
-  c16_t *ch20, *ch30, *ch21, *ch31;
-  switch (nb_rx_ant) {
-    case 2: //
-      ch00 = ch_estimates_ext[0][0];
-      ch01 = ch_estimates_ext[1][0];
-      ch10 = ch_estimates_ext[0][1];
-      ch11 = ch_estimates_ext[1][1];
-      ch20 = NULL;
-      ch21 = NULL;
-      ch30 = NULL;
-      ch31 = NULL;
-      break;
-
-    case 4: //
-      ch00 = ch_estimates_ext[0][0];
-      ch01 = ch_estimates_ext[1][0];
-      ch10 = ch_estimates_ext[0][1];
-      ch11 = ch_estimates_ext[1][1];
-      ch20 = ch_estimates_ext[0][2];
-      ch21 = ch_estimates_ext[1][2];
-      ch30 = ch_estimates_ext[0][3];
-      ch31 = ch_estimates_ext[1][3];
-      break;
-
-    default:
-      return -1;
-      break;
-  }
-
-  /* 1- Compute the rx channel matrix after compensation: (1/2^log2_max)x(H_herm x H)
-   * for n_rx = 2
-   * |conj_H_00       conj_H_10|    | H_00         H_01|   |(conj_H_00xH_00+conj_H_10xH_10)   (conj_H_00xH_01+conj_H_10xH_11)|
-   * |                         |  x |                  | = |                                                                 |
-   * |conj_H_01       conj_H_11|    | H_10         H_11|   |(conj_H_01xH_00+conj_H_11xH_10)   (conj_H_01xH_01+conj_H_11xH_11)|
-   *
-   */
-
-  if (nb_rx_ant >= 2) {
-    // (1/2^log2_maxh)*conj_H_00xH_00: (1/(64*2))conjH_00*H_00*2^15
-    nr_conjch0_mult_ch1(ch00, ch00, conjch00_ch00, nb_rb_0, shift);
-    // (1/2^log2_maxh)*conj_H_10xH_10: (1/(64*2))conjH_10*H_10*2^15
-    nr_conjch0_mult_ch1(ch10, ch10, conjch10_ch10, nb_rb_0, shift);
-    // conj_H_00xH_01
-    nr_conjch0_mult_ch1(ch00, ch01, conjch00_ch01, nb_rb_0,
-                        shift); // this shift is equal to the channel level log2_maxh
-    // conj_H_10xH_11
-    nr_conjch0_mult_ch1(ch10, ch11, conjch10_ch11, nb_rb_0, shift);
-    // conj_H_01xH_01
-    nr_conjch0_mult_ch1(ch01, ch01, conjch01_ch01, nb_rb_0, shift);
-    // conj_H_11xH_11
-    nr_conjch0_mult_ch1(ch11, ch11, conjch11_ch11, nb_rb_0, shift);
-    // conj_H_01xH_00
-    nr_conjch0_mult_ch1(ch01, ch00, conjch01_ch00, nb_rb_0, shift);
-    // conj_H_11xH_10
-    nr_conjch0_mult_ch1(ch11, ch10, conjch11_ch10, nb_rb_0, shift);
-  }
-  if (nb_rx_ant == 4) {
-    // (1/2^log2_maxh)*conj_H_20xH_20: (1/(64*2*16))conjH_20*H_20*2^15
-    nr_conjch0_mult_ch1(ch20, ch20, conjch20_ch20, nb_rb_0, shift);
-
-    // (1/2^log2_maxh)*conj_H_30xH_30: (1/(64*2*4))conjH_30*H_30*2^15
-    nr_conjch0_mult_ch1(ch30, ch30, conjch30_ch30, nb_rb_0, shift);
-
-    // (1/2^log2_maxh)*conj_H_20xH_20: (1/(64*2))conjH_20*H_20*2^15
-    nr_conjch0_mult_ch1(ch20, ch21, conjch20_ch21, nb_rb_0, shift);
-
-    nr_conjch0_mult_ch1(ch30, ch31, conjch30_ch31, nb_rb_0, shift);
-
-    nr_conjch0_mult_ch1(ch21, ch21, conjch21_ch21, nb_rb_0, shift);
-
-    nr_conjch0_mult_ch1(ch31, ch31, conjch31_ch31, nb_rb_0, shift);
-
-    // (1/2^log2_maxh)*conj_H_20xH_20: (1/(64*2))conjH_20*H_20*2^15
-    nr_conjch0_mult_ch1(ch21, ch20, conjch21_ch20, nb_rb_0, shift);
-
-    nr_conjch0_mult_ch1(ch31, ch30, conjch31_ch30, nb_rb_0, shift);
-
-    nr_construct_HhH_elements(conjch00_ch00,
-                              conjch01_ch01,
-                              conjch11_ch11,
-                              conjch10_ch10, //
-                              conjch20_ch20,
-                              conjch21_ch21,
-                              conjch30_ch30,
-                              conjch31_ch31,
-                              conjch00_ch01,
-                              conjch01_ch00,
-                              conjch10_ch11,
-                              conjch11_ch10, //
-                              conjch20_ch21,
-                              conjch21_ch20,
-                              conjch30_ch31,
-                              conjch31_ch30,
-                              af_mf_00,
-                              af_mf_01,
-                              af_mf_10,
-                              af_mf_11,
-                              nb_rb_0);
-  }
-  if (nb_rx_ant == 2) {
-    nr_construct_HhH_elements(conjch00_ch00,
-                              conjch01_ch01,
-                              conjch11_ch11,
-                              conjch10_ch10, //
-                              NULL,
-                              NULL,
-                              NULL,
-                              NULL,
-                              conjch00_ch01,
-                              conjch01_ch00,
-                              conjch10_ch11,
-                              conjch11_ch10, //
-                              NULL,
-                              NULL,
-                              NULL,
-                              NULL,
-                              af_mf_00,
-                              af_mf_01,
-                              af_mf_10,
-                              af_mf_11,
-                              nb_rb_0);
-  }
+  // H^H H (scaled by 1/2^shift) is the 2x2 Gram already computed by the channel compensation
+  // (rho), for any number of RX antennas.
+  AssertFatal(rho00 && rho01 && rho10 && rho11, "nr_mmse_2layers needs the Gram (rho) from the channel compensation\n");
+  const size_t nbytes = (size_t)(12 * nb_rb_0) * sizeof(c16_t);
+  memcpy(af_mf_00, rho00, nbytes);
+  memcpy(af_mf_01, rho01, nbytes);
+  memcpy(af_mf_10, rho10, nbytes);
+  memcpy(af_mf_11, rho11, nbytes);
 
   // Add noise_var such that: H^h * H + noise_var * I
   if (noise_var != 0) {
@@ -2984,17 +2726,24 @@ uint8_t nr_mmse_2layers(c16_t **rxdataF_comp,
     ch_mag128c_1 = (simde__m128i *)ch_magc[1];
   }
 
+  // Normalization by 2^-b of the equalized output and of ch_mag. Per group of 4 REs (default), every
+  // group gets the same LLR level, so the reliability across frequency is lost; with
+  // per_symbol_scale, one b from the mean determinant of the symbol keeps the LLRs proportional to
+  // the per-RE det (the post-equalization SNR). The mean det maps to 2^10 (two bits above the
+  // per-group 2^8: the per-RE values spread around the mean, and the cooler scale costs ~0.1 of
+  // first-round BLER in nr_dlsim 2x2 MCS 25; 2^11 starts to hurt the retransmissions).
+  int b_sym = 0;
+  if (per_symbol_scale) {
+    uint64_t sum_det = 0;
+    for (int k = 0; k < length; k++)
+      sum_det += determ_fin[k];
+    b_sym = log2_approx(length > 0 ? sum_det / length : 0) - 10;
+  }
+
   for (int rb = 0; rb < 3 * nb_rb_0; rb++) {
+    const int b = per_symbol_scale ? b_sym : nr_mmse_det_shift(determ_fin_128[0]);
     // Magnitude computation
     if (mod_order > 2) {
-      uint64_t sum_det = 0;
-      for (int k = 0; k < 4; k++) {
-        sum_det += (((uint32_t *)&determ_fin_128[0])[k]);
-      }
-      // Add bias to reduce rounding error
-      sum_det = (sum_det + 2) >> 2;
-
-      int b = log2_approx(sum_det) - 8;
       if (b > 0) {
         mmtmpD2 = simde_mm_srai_epi32(determ_fin_128[0], b);
       } else {
@@ -3031,10 +2780,10 @@ uint8_t nr_mmse_2layers(c16_t **rxdataF_comp,
     // rxdataF_zf128_0 = rxdataF_comp128_0*d - b*rxdataF_comp128_1
     // rxdataF_zf128_1 = rxdataF_comp128_1*a - c*rxdataF_comp128_0
     // printf("layer_1 \n");
-    mmtmpD0 = nr_comp_muli_sum(rxdataF_comp128_0[0], after_mf_d_128[0], rxdataF_comp128_1[0], after_mf_b_128[0], determ_fin_128[0]);
+    mmtmpD0 = nr_comp_muli_sum(rxdataF_comp128_0[0], after_mf_d_128[0], rxdataF_comp128_1[0], after_mf_b_128[0], b);
 
     // printf("layer_2 \n");
-    mmtmpD1 = nr_comp_muli_sum(rxdataF_comp128_1[0], after_mf_a_128[0], rxdataF_comp128_0[0], after_mf_c_128[0], determ_fin_128[0]);
+    mmtmpD1 = nr_comp_muli_sum(rxdataF_comp128_1[0], after_mf_a_128[0], rxdataF_comp128_0[0], after_mf_c_128[0], b);
 
     rxdataF_comp128_0[0] = mmtmpD0;
     rxdataF_comp128_1[0] = mmtmpD1;
@@ -3059,6 +2808,57 @@ uint8_t nr_mmse_2layers(c16_t **rxdataF_comp,
     after_mf_d_128 += 1;
   }
   return (0);
+}
+
+// Fused 2-layer linear MMSE receiver + scalar LLR (the L=1 case of the unified detector). Does the
+// Gram-fed (rho) 2x2 MMSE equalization (nr_mmse_2layers) followed by the per-layer scalar LLR, in one
+// call. Shared by the UE (pass symbol=0 with pre-offset rxdataF_comp) and the gNB (pass symbol; the
+// symbol*buffer_length offset is applied internally). Replaces the separate {equalize + scalar LLR}.
+uint8_t nr_compute_MMSE_llr(c16_t **rxdataF_comp,
+                            uint32_t buffer_length,
+                            uint32_t pdsch_buf_size_max,
+                            int nb_rx_ant,
+                            int nb_layers,
+                            c16_t ch_mag[nb_layers][pdsch_buf_size_max],
+                            c16_t ch_magb[nb_layers][pdsch_buf_size_max],
+                            c16_t ch_magc[nb_layers][pdsch_buf_size_max],
+                            c16_t ch_estimates_ext[][nb_rx_ant][buffer_length],
+                            unsigned short nb_rb,
+                            unsigned char mod_order,
+                            int shift,
+                            unsigned char symbol,
+                            int length,
+                            uint32_t noise_var,
+                            c16_t *rho00,
+                            c16_t *rho01,
+                            c16_t *rho10,
+                            c16_t *rho11,
+                            int16_t **llr,
+                            bool per_symbol_scale)
+{
+  const uint8_t ret = nr_mmse_2layers(rxdataF_comp,
+                                      buffer_length,
+                                      pdsch_buf_size_max,
+                                      nb_rx_ant,
+                                      nb_layers,
+                                      ch_mag,
+                                      ch_magb,
+                                      ch_magc,
+                                      ch_estimates_ext,
+                                      nb_rb,
+                                      mod_order,
+                                      shift,
+                                      symbol,
+                                      length,
+                                      noise_var,
+                                      rho00,
+                                      rho01,
+                                      rho10,
+                                      rho11,
+                                      per_symbol_scale);
+  for (int l = 0; l < nb_layers; l++)
+    nr_compute_llr(&rxdataF_comp[l][symbol * buffer_length], ch_mag[l], ch_magb[l], ch_magc[l], llr[l], length, symbol, mod_order);
+  return ret;
 }
 
 //----------------------------------------------------------------------------------------------
