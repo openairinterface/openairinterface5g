@@ -23,3 +23,13 @@ add_dependencies(tests test_nr_est_delay)
 add_dependencies(test_nr_est_delay dfts)
 add_test(NAME test_nr_est_delay COMMAND ./test_nr_est_delay)
 set_tests_properties(test_nr_est_delay PROPERTIES ENVIRONMENT "LD_LIBRARY_PATH=${CMAKE_BINARY_DIR}")
+
+# 2-layer L-best MIMO LLR kernels: width equivalence (w128==w256==w512) + float-model fidelity
+add_executable(test_llr_2layer test_llr_2layer.cpp)
+target_link_libraries(test_llr_2layer PRIVATE PHY_NR nr_phy_common GTest::gtest minimal_lib)
+add_dependencies(tests test_llr_2layer)
+add_test(NAME test_llr_2layer
+  COMMAND ./test_llr_2layer)
+
+add_executable(bench_rx2l bench_rx2l.cpp)
+target_link_libraries(bench_rx2l PRIVATE PHY_NR nr_phy_common minimal_lib)
