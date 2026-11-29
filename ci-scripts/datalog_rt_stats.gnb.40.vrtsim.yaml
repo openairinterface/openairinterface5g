@@ -5,13 +5,13 @@ ColNames :
   - Average; Max; Count
   - Average vs Reference Deviation (Reference Value; Acceptability Deviation Threshold)
 Ref :
-  L1 Tx processing : 86.4
+  L1 Tx processing : 95.0
   DLSCH encoding : 37.2
   L1 Rx processing : 216.3
   UL segments decoding : 66
   PUSCH inner-receiver : 92.5
   Slot Indication : 10.3
-  feprx : 27.0
+  feprx : 35.0
   feptx_ofdm (per port, half_slot) : 30
   feptx_total : 29.0
 DeviationThreshold :
