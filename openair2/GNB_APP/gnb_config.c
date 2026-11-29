@@ -887,6 +887,11 @@ void RCconfig_NR_L1(void)
                   MACRLC_BF_METHOD " \"das\" is not supported with a split L1, the beam indices come from the VNF\n");
       if (gNB->enable_analog_das)
         LOG_I(NR_PHY, "L1 configured for a distributed antenna system (DAS)\n");
+      const char *mimo_rx = *gpd(params, np, L1_PUSCH_MIMO_RX)->strptr;
+      const int rx = nr_pusch_mimo_rx_from_str(mimo_rx);
+      AssertFatal(rx >= 0, "%s = \"%s\": must be lbest, mmse or ml\n", L1_PUSCH_MIMO_RX, mimo_rx);
+      gNB->pusch_mimo_rx = rx;
+      LOG_I(NR_PHY, "2-layer PUSCH receiver: %s\n", mimo_rx);
       // Midhaul configuration
       if (strcmp(*gpd(params, np, L1_TRANSPORT_N_PREFERENCE)->strptr, "local_mac") == 0) {
         // do nothing
