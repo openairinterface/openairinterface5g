@@ -231,18 +231,18 @@ class Containerize():
 		cmd.cd(lSourcePath)
 
 		if ctx.g.merge:
-			imageTag = 'ci-temp'
+			imageTag = ctx.g.branch
 			if ctx.g.targetBranch == 'develop':
 				cmd.run(f'git diff HEAD..origin/develop -- cmake_targets/build_oai cmake_targets/tools/build_helper docker/Dockerfile.base{dockerfileprefix} | grep --colour=never -i INDEX')
 				result = re.search('index', cmd.getBefore())
 				if result is not None:
 					forceBaseImageBuild = True
-					baseTag = 'ci-temp'
+					baseTag = ctx.g.branch
 			# if the branch name contains integration_20xx_wyy, let rebuild ran-base
 			result = re.search('integration_20([0-9]{2})_w([0-9]{2})', ctx.g.branch)
 			if not forceBaseImageBuild and result is not None:
 				forceBaseImageBuild = True
-				baseTag = 'ci-temp'
+				baseTag = ctx.g.branch
 		else:
 			forceBaseImageBuild = True
 
@@ -256,7 +256,6 @@ class Containerize():
 		# Build the base image only on Push Events (not on Merge Requests)
 		# On when the base image docker file is being modified.
 		if forceBaseImageBuild:
-			cmd.run(f"docker image rm {baseImage}:{baseTag}")
 			logfile = f'{lSourcePath}/{baseImage}.docker.log'
 			option = f" --build-arg UBUNTU_IMAGE={DEFAULT_REGISTRY}/{ubuntuImage}"
 			cmd.run(f"docker build --target {baseImage} --tag {baseImage}:{baseTag} --file docker/Dockerfile.base{dockerfileprefix} {option} . &> {logfile}", timeout=1600)
@@ -338,6 +337,9 @@ class Containerize():
 		cmd.run(f'docker logout {DEFAULT_REGISTRY}')
 		# Remove all intermediate build images and clean up
 		cmd.run(f"docker image rm ran-build:{imageTag} ran-build-asan:{imageTag} ran-build-fhi72:{imageTag} || true")
+		# ran-base:develop (updated by push events) is kept for later PR builds
+		if baseTag != 'develop':
+			cmd.run(f"docker image rm {baseImage}:{baseTag}")
 		cmd.run(f"docker volume prune --force")
 
 		# Remove some cached artifacts to prevent out of diskspace problem
@@ -377,7 +379,7 @@ class Containerize():
 				cmd.run(f'git diff HEAD..origin/develop -- cmake_targets/build_oai cmake_targets/tools/build_helper docker/Dockerfile.base.ubuntu | grep --colour=never -i INDEX')
 				result = re.search('index', cmd.getBefore())
 				if result is not None:
-					baseTag = 'ci-temp'
+					baseTag = ctx.g.branch
 		ret = cmd.run(f"docker image inspect --format=\'Size = {{{{.Size}}}} bytes\' {baseImage}:{baseTag}")
 		if ret.returncode != 0:
 			logging.error(f'No {baseImage} image present, cannot build tests')
@@ -387,13 +389,13 @@ class Containerize():
 
 		# build ran-unittests image
 		logfile = f'{lSourcePath}/unittest-build.log'
-		ret = cmd.run(f'docker build --progress=plain --tag ran-unittests:{baseTag} --file ci-scripts/{dockerfile} . &> {logfile}')
+		ret = cmd.run(f'docker build --progress=plain --tag ran-unittests:{ctx.g.branch} --file ci-scripts/{dockerfile} . &> {logfile}')
 
 		archiveArtifact(cmd, ctx, logfile)
 		if ret.returncode != 0:
 			logging.error(f'Cannot build unit tests')
 			HTML.CreateHtmlTestRowQueue("Unit test build failed", 'KO', [dockerfile])
-			cmd.run(f'docker image rm --force ran-unittests:{baseTag}')
+			cmd.run(f'docker image rm --force ran-unittests:{ctx.g.branch}')
 			cmd.close()
 			return False
 
@@ -403,14 +405,14 @@ class Containerize():
 		# I would like to run it with --rm and mount the ctest result directory to avoid 'docker cp'
 		# below, but then permissions are messed up and we can't remove the directory without sudo
 		# making the next pipeline fail
-		cmd.run('docker rm --force --volumes ran-unittests')
-		ret = cmd.run(f'docker run -a STDOUT {runtime_opt} --shm-size=2g --workdir /oai-ran/build/ --env LD_LIBRARY_PATH=/oai-ran/build/ --name ran-unittests ran-unittests:{baseTag} ctest --no-label-summary -j$(nproc) {ctest_opt}')
-		cmd.run('docker cp ran-unittests:/oai-ran/build/Testing/Temporary/LastTest.log .')
+		cmd.run(f'docker rm --force --volumes ran-unittests-{ctx.g.branch}')
+		ret = cmd.run(f'docker run -a STDOUT {runtime_opt} --shm-size=2g --workdir /oai-ran/build/ --env LD_LIBRARY_PATH=/oai-ran/build/ --name ran-unittests-{ctx.g.branch} ran-unittests:{ctx.g.branch} ctest --no-label-summary -j$(nproc) {ctest_opt}')
+		cmd.run(f'docker cp ran-unittests-{ctx.g.branch}:/oai-ran/build/Testing/Temporary/LastTest.log .')
 		archiveArtifact(cmd, ctx, f'{lSourcePath}/LastTest.log')
-		cmd.run('docker cp ran-unittests:/oai-ran/build/Testing/Temporary/LastTestsFailed.log .')
+		cmd.run(f'docker cp ran-unittests-{ctx.g.branch}:/oai-ran/build/Testing/Temporary/LastTestsFailed.log .')
 		archiveArtifact(cmd, ctx, f'{lSourcePath}/LastTestsFailed.log')
-		cmd.run('docker rm ran-unittests')
-		cmd.run(f'docker image rm ran-unittests:{baseTag}')
+		cmd.run(f'docker rm ran-unittests-{ctx.g.branch}')
+		cmd.run(f'docker image rm ran-unittests:{ctx.g.branch}')
 		cmd.run(f"docker volume prune --force")
 		cmd.run(f"docker buildx prune --filter until=1h --force")
 		logging.debug(cmd.run("df -h").stdout)
@@ -436,9 +438,7 @@ class Containerize():
 			HTML.CreateHtmlTestRowQueue(msg, 'KO', [])
 			return False
 
-		orgTag = 'develop'
-		if ctx.g.merge:
-			orgTag = 'ci-temp'
+		orgTag = ctx.g.branch if ctx.g.merge else 'develop'
 		for image in IMAGES:
 			tagToUse = tag_prefix + ctx.g.branch
 			imageTag = f"{image}:{tagToUse}"
