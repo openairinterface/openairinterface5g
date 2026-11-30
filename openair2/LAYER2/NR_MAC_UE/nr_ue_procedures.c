@@ -2777,7 +2777,7 @@ int nr_get_csi_measurements(NR_UE_MAC_INST_t *mac,
   NR_UE_UL_BWP_t *current_UL_BWP = mac->current_UL_BWP;
   NR_PUCCH_Config_t *pucch_Config = current_UL_BWP ? current_UL_BWP->pucch_Config : NULL;
 
-  if (!mac->sc_info.csi_MeasConfig || !pucch_Config)
+  if (!mac->sc_info.csi_MeasConfig || !mac->sc_info.csi_MeasConfig->csi_ReportConfigToAddModList || !pucch_Config)
     return 0;
 
   int num_csi = 0;
@@ -3239,7 +3239,11 @@ nfapi_nr_ue_csi_payload_t nr_get_csi_payload(NR_UE_MAC_INST_t *mac,
                                              CSI_mapping_t mapping_type,
                                              const NR_CSI_MeasConfig_t *csi_MeasConfig)
 {
-  AssertFatal(csi_MeasConfig->csi_ReportConfigToAddModList->list.count > 0,"No CSI Report configuration available\n");
+  AssertFatal(csi_MeasConfig && csi_MeasConfig->csi_ReportConfigToAddModList && csi_MeasConfig->csi_ReportConfigToAddModList->list.count > 0,
+              "No CSI Report configuration available\n");
+  AssertFatal(csi_report_id >= 0 && csi_report_id < csi_MeasConfig->csi_ReportConfigToAddModList->list.count,
+              "Invalid CSI report ID %d\n",
+              csi_report_id);
   nfapi_nr_ue_csi_payload_t csi = {0};
   struct NR_CSI_ReportConfig *csi_reportconfig = csi_MeasConfig->csi_ReportConfigToAddModList->list.array[csi_report_id];
   NR_CSI_ResourceConfigId_t csi_ResourceConfigId = csi_reportconfig->resourcesForChannelMeasurement;
