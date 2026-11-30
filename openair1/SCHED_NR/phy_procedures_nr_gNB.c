@@ -501,6 +501,8 @@ void phy_procedures_gNB_TX(PHY_VARS_gNB *gNB,
     nr_generate_dci(gNB, &UL_dci_req->ul_dci_pdu_list[i].pdcch_pdu.pdcch_pdu_rel15, &gNB->frame_parms, slot, prb_mask_words);
 
   int num_pdsch = 0;
+  const nfapi_nr_dl_tti_csi_rs_pdu_rel15_t *csi_list[MAX_CSI_RS_RM];
+  int n_csi = 0;
   for (int i = 0; i < DL_req->dl_tti_request_body.nPDUs; ++i) {
     const nfapi_nr_dl_tti_request_pdu_t *dl_tti_pdu = &DL_req->dl_tti_request_body.dl_tti_pdu_list[i];
     switch (dl_tti_pdu->PDUType) {
@@ -512,6 +514,8 @@ void phy_procedures_gNB_TX(PHY_VARS_gNB *gNB,
         break;
       case NFAPI_NR_DL_TTI_CSI_RS_PDU_TYPE:
         nr_generate_csi_rs_gNB(gNB, slot, &dl_tti_pdu->csi_rs_pdu, prb_mask_words);
+        AssertFatal(n_csi < MAX_CSI_RS_RM, "Too many CSI-RS PDUs\n");
+        csi_list[n_csi++] = &dl_tti_pdu->csi_rs_pdu.csi_rs_pdu_rel15;
         break;
       case NFAPI_NR_DL_TTI_PRS_PDU_TYPE:
         nr_generate_prs_gNB(gNB, slot, slot, &dl_tti_pdu->prs_pdu.prs_pdu_rel16, prb_mask_words);
@@ -525,24 +529,6 @@ void phy_procedures_gNB_TX(PHY_VARS_gNB *gNB,
           gNB->dlsch[num_pdsch].pdsch_pdu = &dl_tti_pdu->pdsch_pdu;
           const nfapi_nr_tx_data_request_tlv_t *tlv = &TX_req->pdu_list[tx_data_idx].TLVs[0];
           gNB->dlsch[num_pdsch].pdu = tlv->tag == 0 ? (uint8_t *)tlv->value.direct : (uint8_t *)tlv->value.ptr;
-          int num_found_csi_pdu = 0;
-          for (int k = 0; k < dl_tti_pdu->pdsch_pdu.pdsch_pdu_rel15.maintenance_parms_v3.numCSIRSForRM; k++) {
-            // find the corresponding CSI PDU
-            for (int j = 0; j < DL_req->dl_tti_request_body.nPDUs; j++) {
-              if (i == j)
-                continue;
-              const nfapi_nr_dl_tti_request_pdu_t *other_pdu = &DL_req->dl_tti_request_body.dl_tti_pdu_list[j];
-              if (other_pdu->PDUType == NFAPI_NR_DL_TTI_CSI_RS_PDU_TYPE) {
-                if (other_pdu->csi_rs_pdu.csi_rs_pdu_rel15.maintenance_parms_v3.csiRS_pdu_index_v3
-                    == dl_tti_pdu->pdsch_pdu.pdsch_pdu_rel15.maintenance_parms_v3.csiRSForRM[k]) {
-                  gNB->dlsch[num_pdsch].csi_rm[k] = other_pdu->csi_rs_pdu.csi_rs_pdu_rel15;
-                  num_found_csi_pdu++;
-                }
-              }
-            }
-          }
-          AssertFatal(num_found_csi_pdu == dl_tti_pdu->pdsch_pdu.pdsch_pdu_rel15.maintenance_parms_v3.numCSIRSForRM,
-                      "Couldn't find all the CSI-RS PDU for DLSCH rate matching\n");
           num_pdsch++;
         } else {
           LOG_E(NR_PHY,
@@ -552,10 +538,23 @@ void phy_procedures_gNB_TX(PHY_VARS_gNB *gNB,
                 tx_data_idx,
                 TX_req->Number_of_PDUs);
         }
-        } break;
+      }
+      break;
     }
   }
  
+  // resolve CSI-RS for rate matching: only over PDSCHs and CSI-RS PDUs, not all PDUs
+  for (int p = 0; p < num_pdsch; p++) {
+    const nfapi_v3_pdsch_maintenance_parameters_t *mp = &gNB->dlsch[p].pdsch_pdu->pdsch_pdu_rel15.maintenance_parms_v3;
+    for (int k = 0; k < mp->numCSIRSForRM; k++) {
+      int c = 0;
+      while (c < n_csi && csi_list[c]->maintenance_parms_v3.csiRS_pdu_index_v3 != mp->csiRSForRM[k])
+        c++;
+      AssertFatal(c < n_csi, "Couldn't find CSI-RS PDU %d for DLSCH rate matching\n", mp->csiRSForRM[k]);
+      gNB->dlsch[p].csi_rm[k] = *csi_list[c];
+    }
+  }
+
   if (num_pdsch > 0) {
     LOG_D(PHY, "PDSCH generation started (%d) in frame %d.%d\n", num_pdsch, frame, slot);
     nr_generate_pdsch(gNB, num_pdsch, gNB->dlsch, frame, slot);
