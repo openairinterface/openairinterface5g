@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-CSSL-1.0
 
 import os
+import re
 from typing import NamedTuple
 import logging
 
@@ -40,3 +41,8 @@ def archiveArtifact(cmd, ctx, remote_path):
     if success:
         cmd.run(f'rm {remote_path}', silent=True)
     return local if success else None
+
+def branchToImageTag(branch):
+    # docker tag: [A-Za-z0-9_.-], no leading '.' or '-', at most 128 chars
+    tag = re.sub(r'[^A-Za-z0-9_.-]', '_', branch)
+    return re.sub(r'^[.-]', '_', tag)[:128]

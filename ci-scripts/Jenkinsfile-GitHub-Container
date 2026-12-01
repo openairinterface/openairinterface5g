@@ -47,11 +47,15 @@ pipeline {
             echo "Target Repo         :   ${env.GIT_URL}"
             echo "Target Branch       :   ${env.GITHUB_PR_TARGET_BRANCH}"
             echo "Label               :   ${env.GITHUB_PR_LABELS}"
-            branch = "${env.GITHUB_PR_SOURCE_BRANCH.replace('/', '-').replace('+', '-')}-${env.GITHUB_PR_HEAD_SHA}"
+            // valid docker tag: [A-Za-z0-9_.-], no leading '.' or '-', at most 128 chars;
+            // leave room for '-<SHA>' (41) and a tag_prefix (16)
+            def tagBranch = env.GITHUB_PR_SOURCE_BRANCH.replaceAll(/[^A-Za-z0-9_.-]/, '_').replaceFirst(/^[.-]/, '_')
+            branch = "${tagBranch.take(128 - 41 - 16)}-${env.GITHUB_PR_HEAD_SHA}"
           } else {
             echo "Branch              :   ${gitLocalBranch}"
             echo "Commit ID           :   ${env.GIT_COMMIT}"
-            branch = "${gitLocalBranch}-${env.GIT_COMMIT}"
+            def tagBranch = gitLocalBranch.replaceAll(/[^A-Za-z0-9_.-]/, '_').replaceFirst(/^[.-]/, '_')
+            branch = "${tagBranch.take(128 - 41 - 16)}-${env.GIT_COMMIT}"
           }
         }
       }

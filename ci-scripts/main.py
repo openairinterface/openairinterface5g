@@ -19,7 +19,7 @@ import cls_oaicitest		 #main class for OAI CI test framework
 import cls_containerize	 #class Containerize for all container-based operations on RAN/UE objects
 import cls_cluster		 # class for building/deploying on cluster
 import cls_native        # class for all native/source-based operations
-from cls_ci_helper import TestCaseCtx
+from cls_ci_helper import TestCaseCtx, branchToImageTag
 
 import ran
 import cls_cmd
@@ -125,7 +125,7 @@ def ExecuteActionWithParam(action, test, ctx, node, oc, HTML):
 	elif action == 'Deploy_Run_OC_PhySim':
 		oc_release = test.findtext('oc_release')
 		script = "scripts/oc-deploy-physims.sh"
-		image_tag = ctx.g.branch
+		image_tag = branchToImageTag(ctx.g.branch)
 		options = f"oaicicd-core-for-ci-ran {oc_release} {image_tag} {ctx.g.workspace}"
 		workdir = ctx.g.workspace
 		success = cls_oaicitest.Deploy_Physim(ctx, HTML, node, workdir, script, options)
@@ -197,7 +197,7 @@ def ExecuteActionWithParam(action, test, ctx, node, oc, HTML):
 		# Allow referencing repository workspace path and image tag in XML
 		script = script.replace("%%workspace%%", ctx.g.workspace)
 		options = options.replace("%%workspace%%", ctx.g.workspace)
-		options = options.replace("%%image_tag%%", ctx.g.branch)
+		options = options.replace("%%image_tag%%", branchToImageTag(ctx.g.branch))
 		success = cls_oaicitest.Custom_Script(HTML, ctx, node, script, options, timeout)
 
 	elif action == 'Pull_Cluster_Image':

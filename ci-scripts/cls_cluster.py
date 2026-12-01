@@ -17,7 +17,7 @@ import os
 
 import cls_containerize
 import cls_cmd
-from cls_ci_helper import archiveArtifact
+from cls_ci_helper import archiveArtifact, branchToImageTag
 
 IMAGE_REGISTRY_SERVICE_NAME = "image-registry.openshift-image-registry.svc"
 NAMESPACE = "oaicicd-ran"
@@ -131,7 +131,7 @@ class Cluster:
 				OC_logout(cmd)
 				HTML.CreateHtmlTestRowQueue('N/A', 'KO', ['Could not log onto cluster'])
 				return False
-			tag = ctx.g.branch
+			tag = branchToImageTag(ctx.g.branch)
 			registry = f'{OCRegistry}/{CI_OC_RAN_NAMESPACE}'
 			success, msg = cls_containerize.Containerize.Pull_Image(cmd, images, tag, tag_prefix, registry, None, None)
 			OC_logout(cmd)
@@ -166,8 +166,7 @@ class Cluster:
 		baseTag = 'develop'
 		forceBaseImageBuild = False
 		if ctx.g.merge: # merging MR branch into develop -> temporary image
-			branchName = ctx.g.branch.replace('/','-')
-			imageTag = f'{branchName}'
+			imageTag = branchToImageTag(ctx.g.branch)
 			if ctx.g.targetBranch == 'develop':
 				ret = cmd.run(f'git diff HEAD..origin/develop -- cmake_targets/build_oai cmake_targets/tools/build_helper docker/Dockerfile.base.centos | grep --colour=never -i INDEX')
 				result = re.search('index', ret.stdout)
@@ -180,7 +179,7 @@ class Cluster:
 				forceBaseImageBuild = True
 				baseTag = 'ci-temp'
 		else:
-			imageTag = ctx.g.branch
+			imageTag = branchToImageTag(ctx.g.branch)
 			forceBaseImageBuild = True
 
 		# logging to OC Cluster and then switch to corresponding project
