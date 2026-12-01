@@ -319,16 +319,20 @@ static bool e1_decode_snssai(e1ap_nssai_t *out, const E1AP_SNSSAI_t *in)
  */
 static int decode_dl_up_parameters(up_params_t *dl_up_param, const E1AP_UP_Parameters_t *dl_up_paramList)
 {
+  if (dl_up_paramList->list.count > E1AP_MAX_NUM_UP_PARAM) {
+    PRINT_ERROR("UP Parameters count %d exceeds maximum %d\n", dl_up_paramList->list.count, E1AP_MAX_NUM_UP_PARAM);
+    return -1;
+  }
   for (int k = 0; k < dl_up_paramList->list.count; k++) {
-    dl_up_param = dl_up_param + k;
+    up_params_t *param = &dl_up_param[k];
     E1AP_UP_Parameters_Item_t *dl_up_param_in = dl_up_paramList->list.array[k];
     // GTP tunnel
-    if (!e1_decode_up_tnl_info(&dl_up_param->tl_info, &dl_up_param_in->uP_TNL_Information)) {
+    if (!e1_decode_up_tnl_info(&param->tl_info, &dl_up_param_in->uP_TNL_Information)) {
       PRINT_ERROR("GTP tunnel decoding failed\n");
       return -1;
     }
     // Cell group ID
-    dl_up_param->cell_group_id = dl_up_param_in->cell_Group_ID;
+    param->cell_group_id = dl_up_param_in->cell_Group_ID;
   }
   return dl_up_paramList->list.count;
 }
@@ -342,6 +346,7 @@ static E1AP_UP_Parameters_t encode_dl_up_parameters(const int numUpParam, const 
   for (const up_params_t *k = in; k < in + numUpParam; k++) {
     asn1cSequenceAdd(out.list, E1AP_UP_Parameters_Item_t, ieC3_1_1_1);
     ieC3_1_1_1->uP_TNL_Information = e1_encode_up_tnl_info(&k->tl_info);
+    ieC3_1_1_1->cell_Group_ID = k->cell_group_id;
   }
   return out;
 }
@@ -529,6 +534,15 @@ static bool eq_up_tl_info(const UP_TL_information_t *a, const UP_TL_information_
 {
   _EQ_CHECK_INT(a->tlAddress, b->tlAddress);
   _EQ_CHECK_UINT32(a->teId, b->teId);
+  return true;
+}
+
+/** @brief Equality check for UP Parameter (3GPP TS 38.463 § 9.3.1.13) */
+static bool eq_up_param(const up_params_t *a, const up_params_t *b)
+{
+  if (!eq_up_tl_info(&a->tl_info, &b->tl_info))
+    return false;
+  _EQ_CHECK_INT(a->cell_group_id, b->cell_group_id);
   return true;
 }
 
@@ -1098,6 +1112,10 @@ bool eq_bearer_context_setup_response(const e1ap_bearer_setup_resp_t *a, const e
       const DRB_nGRAN_setup_t *drb_b = &ps_b->DRBnGRanList[j];
       _EQ_CHECK_LONG(drb_a->id, drb_b->id);
       _EQ_CHECK_INT(drb_a->numUpParam, drb_b->numUpParam);
+      for (int k = 0; k < drb_a->numUpParam; k++) {
+        if (!eq_up_param(&drb_a->UpParamList[k], &drb_b->UpParamList[k]))
+          return false;
+      }
       _EQ_CHECK_INT(drb_a->numQosFlowSetup, drb_b->numQosFlowSetup);
     }
     // Check DRB Failed
@@ -1781,7 +1799,7 @@ static bool e1_decode_pdu_session_to_mod_item(pdu_session_to_mod_t *out, const E
     // DL UP TNL parameters (O)
     if (drb2Mod->dL_UP_Parameters) {
       E1AP_UP_Parameters_t *dl_up_paramList = drb2Mod->dL_UP_Parameters;
-      if((drb->numDlUpParam = decode_dl_up_parameters(drb->DlUpParamList, dl_up_paramList)) < 0) {
+      if ((drb->numDlUpParam = decode_dl_up_parameters(drb->DlUpParamList, dl_up_paramList)) < 0) {
         PRINT_ERROR("Failed to decode DL UP TNL parameters\n");
         return false;
       }
@@ -2067,8 +2085,7 @@ static bool eq_drb_to_mod(const DRB_nGRAN_to_mod_t *a, const DRB_nGRAN_to_mod_t 
   }
   _EQ_CHECK_INT(a->numDlUpParam, b->numDlUpParam);
   for (int i = 0; i < a->numDlUpParam; i++) {
-    _EQ_CHECK_INT(a->DlUpParamList[i].cell_group_id, b->DlUpParamList[i].cell_group_id);
-    if (!eq_up_tl_info(&a->DlUpParamList[i].tl_info, &b->DlUpParamList[i].tl_info))
+    if (!eq_up_param(&a->DlUpParamList[i], &b->DlUpParamList[i]))
       return false;
   }
   _EQ_CHECK_OPTIONAL_PTR(a, b, pdcp_config);
@@ -2486,10 +2503,19 @@ bool decode_E1_bearer_context_mod_response(e1ap_bearer_modif_resp_t *out, const 
               drbMod->id = drbIE->dRB_ID;
               // UL UP Parameters (M)
               if (drbIE->uL_UP_Transport_Parameters.list.count) {
-                drbMod->numUpParam = decode_dl_up_parameters(drbMod->UpParamList, &drbIE->uL_UP_Transport_Parameters);
+                if ((drbMod->numUpParam = decode_dl_up_parameters(drbMod->UpParamList, &drbIE->uL_UP_Transport_Parameters)) < 0) {
+                  PRINT_ERROR("UL UP Parameters decoding failed\n");
+                  return false;
+                }
               }
               // Flow Failed List (O)
               if (drbIE->flow_Failed_List) {
+                if (drbIE->flow_Failed_List->list.count > E1AP_MAX_NUM_QOS_FLOWS) {
+                  PRINT_ERROR("Number of QoS flow failed %d exceeds maximum %d\n",
+                              drbIE->flow_Failed_List->list.count,
+                              E1AP_MAX_NUM_QOS_FLOWS);
+                  return false;
+                }
                 drbMod->numQosFlowFailed = drbIE->flow_Failed_List->list.count;
                 for (int k = 0; k < drbMod->numQosFlowFailed; k++) {
                   drbMod->qosFlowsFailed[k] = decode_qos_flow_failed_item(drbIE->flow_Failed_List->list.array[k]);
@@ -2497,6 +2523,12 @@ bool decode_E1_bearer_context_mod_response(e1ap_bearer_modif_resp_t *out, const 
               }
               // Flow Setup List (M)
               if (drbIE->flow_Setup_List.list.count) {
+                if (drbIE->flow_Setup_List.list.count > E1AP_MAX_NUM_QOS_FLOWS) {
+                  PRINT_ERROR("Number of QoS flow setup %d exceeds maximum %d\n",
+                              drbIE->flow_Setup_List.list.count,
+                              E1AP_MAX_NUM_QOS_FLOWS);
+                  return false;
+                }
                 drbMod->numQosFlowSetup = drbIE->flow_Setup_List.list.count;
                 for (int k = 0; k < drbMod->numQosFlowSetup; k++)
                   drbMod->qosFlows[k].qfi = drbIE->flow_Setup_List.list.array[k]->qoS_Flow_Identifier;
@@ -2521,7 +2553,10 @@ bool decode_E1_bearer_context_mod_response(e1ap_bearer_modif_resp_t *out, const 
               drbMod->id = drbIE->dRB_ID;
               // UL UP Parameters (O)
               if (drbIE->uL_UP_Transport_Parameters) {
-                drbMod->numUpParam = decode_dl_up_parameters(drbMod->ul_UP_Params, drbIE->uL_UP_Transport_Parameters);
+                if ((drbMod->numUpParam = decode_dl_up_parameters(drbMod->ul_UP_Params, drbIE->uL_UP_Transport_Parameters)) < 0) {
+                  PRINT_ERROR("UL UP Parameters decoding failed\n");
+                  return false;
+                }
               }
               // Flow Setup List (O)
               if (drbIE->flow_Setup_List) {
@@ -2655,6 +2690,11 @@ bool eq_bearer_context_mod_response(const e1ap_bearer_modif_resp_t *a, const e1a
       const DRB_nGRAN_setup_t *drbSetupB = &pduB->DRBnGRanSetupList[j];
 
       _EQ_CHECK_LONG(drbSetupA->id, drbSetupB->id);
+      _EQ_CHECK_INT(drbSetupA->numUpParam, drbSetupB->numUpParam);
+      for (int k = 0; k < drbSetupA->numUpParam; k++) {
+        if (!eq_up_param(&drbSetupA->UpParamList[k], &drbSetupB->UpParamList[k]))
+          return false;
+      }
       _EQ_CHECK_INT(drbSetupA->numQosFlowSetup, drbSetupB->numQosFlowSetup);
       for (int k = 0; k < drbSetupA->numQosFlowSetup; k++) {
         _EQ_CHECK_LONG(drbSetupA->qosFlows[k].qfi, drbSetupB->qosFlows[k].qfi);
