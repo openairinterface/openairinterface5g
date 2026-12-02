@@ -60,6 +60,12 @@ int32_t signal_energy(int32_t *input,uint32_t length)
 
 float signal_energy_prb_sum(const c16_t *input)
 {
+#if defined(__AVX512F__) && defined(__AVX512BW__)
+  // native intrinsics: SIMDe's masked load emulation reads all 64 bytes, i.e. past the PRB.
+  // The 12 samples fill 12 of the 16 32-bit lanes; masked-off lanes are not read.
+  const __m512i in = _mm512_maskz_loadu_epi32(0x0fff, input);
+  return _mm512_reduce_add_ps(_mm512_cvtepi32_ps(_mm512_madd_epi16(in, in)));
+#elif defined(__AVX2__)
   const simde__m256i input_8 = simde_mm256_loadu_si256((const simde__m256i *)input);
   const simde__m256i power_8 = simde_mm256_madd_epi16(input_8, input_8);
   const simde__m128i input_4 = simde_mm_loadu_si128((const simde__m128i *)(input + 8));
@@ -67,9 +73,19 @@ float signal_energy_prb_sum(const c16_t *input)
   simde__m128 power = simde_mm_add_ps(simde_mm256_extractf128_ps(simde_mm256_cvtepi32_ps(power_8), 1),
                                       simde_mm256_castps256_ps128(simde_mm256_cvtepi32_ps(power_8)));
   power = simde_mm_add_ps(power, simde_mm_cvtepi32_ps(power_4));
+#else
+  // 128-bit only (e.g. NEON): SIMDe maps each of these to one or a few native instructions
+  simde__m128 power = simde_mm_setzero_ps();
+  for (int k = 0; k < NR_NB_SC_PER_RB; k += 4) {
+    const simde__m128i in = simde_mm_loadu_si128((const simde__m128i *)(input + k));
+    power = simde_mm_add_ps(power, simde_mm_cvtepi32_ps(simde_mm_madd_epi16(in, in)));
+  }
+#endif
+#if !(defined(__AVX512F__) && defined(__AVX512BW__))
   const simde__m128 sum2 = simde_mm_add_ps(power, simde_mm_movehl_ps(power, power));
   const simde__m128 sum1 = simde_mm_add_ss(sum2, simde_mm_shuffle_ps(sum2, sum2, 1));
   return simde_mm_cvtss_f32(sum1);
+#endif
 }
 
 uint32_t signal_energy_nodc(const c16_t *input, uint32_t length)
