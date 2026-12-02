@@ -58,6 +58,20 @@ int32_t signal_energy(int32_t *input,uint32_t length)
   return temp;
 }
 
+float signal_energy_prb_sum(const c16_t *input)
+{
+  const simde__m256i input_8 = simde_mm256_loadu_si256((const simde__m256i *)input);
+  const simde__m256i power_8 = simde_mm256_madd_epi16(input_8, input_8);
+  const simde__m128i input_4 = simde_mm_loadu_si128((const simde__m128i *)(input + 8));
+  const simde__m128i power_4 = simde_mm_madd_epi16(input_4, input_4);
+  simde__m128 power = simde_mm_add_ps(simde_mm256_extractf128_ps(simde_mm256_cvtepi32_ps(power_8), 1),
+                                      simde_mm256_castps256_ps128(simde_mm256_cvtepi32_ps(power_8)));
+  power = simde_mm_add_ps(power, simde_mm_cvtepi32_ps(power_4));
+  const simde__m128 sum2 = simde_mm_add_ps(power, simde_mm_movehl_ps(power, power));
+  const simde__m128 sum1 = simde_mm_add_ss(sum2, simde_mm_shuffle_ps(sum2, sum2, 1));
+  return simde_mm_cvtss_f32(sum1);
+}
+
 uint32_t signal_energy_nodc(const c16_t *input, uint32_t length)
 {
   int i = 0;
