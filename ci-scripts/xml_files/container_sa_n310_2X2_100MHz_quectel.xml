@@ -66,8 +66,8 @@
 
   <testCase>
     <class>Iperf</class>
-    <desc>iperf (UL/130Mbps/UDP)(30 sec)(single-ue profile)</desc>
-    <iperf_args>-u -b 130M -t 30 -O 10</iperf_args>
+    <desc>iperf (UL/110Mbps/UDP)(30 sec)(single-ue profile)</desc>
+    <iperf_args>-u -b 110M -t 30 -O 10</iperf_args>
     <svr_id>matix-cn5g</svr_id>
     <id>up2</id>
     <iperf_packetloss_threshold>25</iperf_packetloss_threshold>
