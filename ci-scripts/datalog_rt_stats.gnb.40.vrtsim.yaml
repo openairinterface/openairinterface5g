@@ -11,7 +11,7 @@ Ref :
   UL segments decoding : 66
   PUSCH inner-receiver : 92.5
   Slot Indication : 10.3
-  feprx : 35.0
+  feprx : 28.0
   feptx_ofdm (per port, half_slot) : 30
   feptx_total : 29.0
 DeviationThreshold :
