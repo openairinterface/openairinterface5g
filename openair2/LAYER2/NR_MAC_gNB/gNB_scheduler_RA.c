@@ -988,6 +988,16 @@ static void nr_generate_Msg3_retransmission(nr_cell_sched_t *cell,
     return;
   }
 
+  // Find a CCE before publishing either the PUSCH or its UL DCI.
+  int aggregation_level;
+  int CCEIndex = get_cce_index(cell, slot, 0, &aggregation_level, beam_dci.idx, ss, coreset, &UE->UE_sched_ctrl.sched_pdcch, 0);
+  if (CCEIndex < 0) {
+    LOG_E(NR_MAC, "UE %04x cannot find free CCE!\n", UE->rnti);
+    reset_beam_status(&cell->beam_info, sched.f, sched.s, UE->UE_beam_index, slots_frame, beam_ul.new_beam);
+    reset_beam_status(&cell->beam_info, frame, slot, UE->UE_beam_index, slots_frame, beam_dci.new_beam);
+    return;
+  }
+
   sched_pusch.rbStart = rbStart;
   LOG_I(NR_MAC,
         "%4d%2d: RA RNTI %04x Cell ID %lu Scheduling retransmission of Msg3 in (%d,%d)\n",
@@ -1035,21 +1045,6 @@ static void nr_generate_Msg3_retransmission(nr_cell_sched_t *cell,
     ul_dci_req->numPdus += 1;
     nr_configure_pdcch(pdcch_pdu_rel15, coreset, &UE->UE_sched_ctrl.sched_pdcch);
     cell->pdcch_pdu_idx[coresetid] = pdcch_pdu_rel15;
-  }
-
-  int aggregation_level;
-  int CCEIndex = get_cce_index(cell, slot, 0,
-                               &aggregation_level,
-                               beam_dci.idx,
-                               ss,
-                               coreset,
-                               &UE->UE_sched_ctrl.sched_pdcch,
-                               0);
-  if (CCEIndex < 0) {
-    LOG_E(NR_MAC, "UE %04x cannot find free CCE!\n", UE->rnti);
-    reset_beam_status(&cell->beam_info, sched.f, sched.s, UE->UE_beam_index, slots_frame, beam_ul.new_beam);
-    reset_beam_status(&cell->beam_info, frame, slot, UE->UE_beam_index, slots_frame, beam_dci.new_beam);
-    return;
   }
 
   // Fill PDCCH DL DCI PDU
