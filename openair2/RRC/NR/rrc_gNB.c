@@ -384,8 +384,8 @@ static void rrc_deliver_ue_context_modif_confirm(void *deliver_pdu_data, ue_id_t
   UNUSED(sdu_id);
   DevAssert(deliver_pdu_data != NULL);
   deliver_ue_context_modif_confirm_t *data = (deliver_ue_context_modif_confirm_t *)deliver_pdu_data;
-  data->confirm->rrc_container = (uint8_t *)buf;
-  data->confirm->rrc_container_length = size;
+  byte_array_t rrc_container = {.buf = (uint8_t *)buf, .len = size};
+  data->confirm->rrc_container = &rrc_container;
   data->rrc->mac_rrc.ue_context_modification_confirm(data->assoc_id, data->confirm);
 }
 
@@ -3162,7 +3162,12 @@ static void rrc_CU_process_ue_modification_required(MessageDef *msg_p, instance_
     return;
   }
 
-  if (required->du_to_cu_rrc_information && required->du_to_cu_rrc_information->cellGroupConfig) {
+  if (required->du_to_cu_rrc_information && required->du_to_cu_rrc_information->meas_gap_config)
+    LOG_W(NR_RRC, "UE %d: handling of measGapConfig not implemented, ignoring it\n", UE->rrc_ue_id);
+  if (required->du_to_cu_rrc_information && required->du_to_cu_rrc_information->requested_p_max_fr1)
+    LOG_W(NR_RRC, "UE %d: handling of requestedP_MaxFR1 not implemented, ignoring it\n", UE->rrc_ue_id);
+
+  if (required->du_to_cu_rrc_information && required->du_to_cu_rrc_information->cell_group_config.len > 0) {
     gNB_RRC_UE_t *UE = &ue_context_p->ue_context;
     LOG_I(RRC,
           "UE Context Modification Required: new CellGroupConfig for UE ID %d/RNTI %04x, triggering reconfiguration\n",
@@ -3170,11 +3175,7 @@ static void rrc_CU_process_ue_modification_required(MessageDef *msg_p, instance_
           UE->rnti);
 
     // Store the encoded CellGroupConfig for transparent forwarding
-    uint8_t *cgc_buf = required->du_to_cu_rrc_information->cellGroupConfig;
-    size_t cgc_len = required->du_to_cu_rrc_information->cellGroupConfig_length;
-
-    byte_array_t temp_cgc = {.buf = cgc_buf, .len = cgc_len};
-    store_cgc(UE, &temp_cgc);
+    store_cgc(UE, &required->du_to_cu_rrc_information->cell_group_config);
 
     /* trigger reconfiguration */
     if (!UE->ongoing_reconfiguration) {
@@ -4075,6 +4076,7 @@ void *rrc_gnb_task(void *args_p)
 
       case F1AP_UE_CONTEXT_MODIFICATION_REQUIRED:
         rrc_CU_process_ue_modification_required(msg_p, instance, msg_p->ittiMsgHeader.originInstance);
+        free_ue_context_modif_required(&F1AP_UE_CONTEXT_MODIFICATION_REQUIRED(msg_p));
         break;
 
       case F1AP_UE_CONTEXT_RELEASE_REQ:
