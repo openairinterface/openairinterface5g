@@ -42,9 +42,12 @@ All pipelines in this group are started by the parent pipeline
   https://github.com/duranta-project/openairinterface5g/labels/5G-NR
   https://github.com/duranta-project/openairinterface5g/labels/nrUE
   https://github.com/duranta-project/openairinterface5g/labels/O-RU
+  https://github.com/duranta-project/openairinterface5g/labels/CI-HW
 
-This pipeline has two main stages: image build and image test. For the image build,
-please also refer to the [dedicated documentation](../docker/README.md).
+This pipeline has two main stages: image build and image test, with virtualized
+and optional hardware tests triggered based on PR labels or push events.  For
+the image build, please also refer to the [dedicated
+documentation](../docker/README.md).
 
 #### Image Build pipelines
 
@@ -56,6 +59,7 @@ please also refer to the [dedicated documentation](../docker/README.md).
     https://github.com/duranta-project/openairinterface5g/labels/5G-NR
     https://github.com/duranta-project/openairinterface5g/labels/nrUE
     https://github.com/duranta-project/openairinterface5g/labels/O-RU
+    https://github.com/duranta-project/openairinterface5g/labels/CI-HW
   - Images:
     - base image from [`Dockerfile.base.ubuntu.cross-arm64`](../docker/Dockerfile.base.ubuntu.cross-arm64)
     - build image from [`Dockerfile.build.ubuntu.cross-arm64`](../docker/Dockerfile.build.ubuntu.cross-arm64) (no target images)
@@ -67,6 +71,7 @@ please also refer to the [dedicated documentation](../docker/README.md).
     https://github.com/duranta-project/openairinterface5g/labels/5G-NR
     https://github.com/duranta-project/openairinterface5g/labels/nrUE
     https://github.com/duranta-project/openairinterface5g/labels/O-RU
+    https://github.com/duranta-project/openairinterface5g/labels/CI-HW
   - Images:
     - base image from [`Dockerfile.base.centos`](../docker/Dockerfile.base.centos)
     - build image from [`Dockerfile.build.centos`](../docker/Dockerfile.build.centos), followed by
@@ -89,6 +94,7 @@ please also refer to the [dedicated documentation](../docker/README.md).
     https://github.com/duranta-project/openairinterface5g/labels/5G-NR
     https://github.com/duranta-project/openairinterface5g/labels/nrUE
     https://github.com/duranta-project/openairinterface5g/labels/O-RU
+    https://github.com/duranta-project/openairinterface5g/labels/CI-HW
   - Images:
     - base image from [`Dockerfile.base.ubuntu`](../docker/Dockerfile.base.ubuntu)
     - build image from [`Dockerfile.build.ubuntu`](../docker/Dockerfile.build.ubuntu), followed by
@@ -110,6 +116,7 @@ please also refer to the [dedicated documentation](../docker/README.md).
     https://github.com/duranta-project/openairinterface5g/labels/5G-NR
     https://github.com/duranta-project/openairinterface5g/labels/nrUE
     https://github.com/duranta-project/openairinterface5g/labels/O-RU
+    https://github.com/duranta-project/openairinterface5g/labels/CI-HW
   - Images:
     - base image from [`Dockerfile.base.ubuntu`](../docker/Dockerfile.base.ubuntu)
     - build image from [`Dockerfile.build.ubuntu`](../docker/Dockerfile.build.ubuntu), followed by
@@ -125,6 +132,7 @@ please also refer to the [dedicated documentation](../docker/README.md).
     https://github.com/duranta-project/openairinterface5g/labels/5G-NR
     https://github.com/duranta-project/openairinterface5g/labels/nrUE
     https://github.com/duranta-project/openairinterface5g/labels/O-RU
+    https://github.com/duranta-project/openairinterface5g/labels/CI-HW
   - Images:
     - base image from [`Dockerfile.base.ubuntu`](../docker/Dockerfile.base.ubuntu)
     - build image from [`Dockerfile.build.ubuntu`](../docker/Dockerfile.build.ubuntu), followed by
@@ -132,7 +140,7 @@ please also refer to the [dedicated documentation](../docker/README.md).
       - target image from [`Dockerfile.nr-cuup.ubuntu`](../docker/Dockerfile.nr-cuup.ubuntu)
       - target image from [`Dockerfile.nrUE.ubuntu`](../docker/Dockerfile.nrUE.ubuntu)
 
-#### Image Test pipelines
+#### Virtualized Test pipelines
 
 - [OAI-FLEXRIC-RAN-Integration-Test](https://jenkins-oai.eurecom.fr/job/OAI-FLEXRIC-RAN-Integration-Test/)
   - Purpose: uses RFsimulator, tests FlexRIC/E2 interface and xApps
@@ -154,32 +162,6 @@ please also refer to the [dedicated documentation](../docker/README.md).
   - Purpose: L2 simulator: skips physical layer and uses proxy between eNB and UE
   - Labels:
     https://github.com/duranta-project/openairinterface5g/labels/4G-LTE
-- [RAN-LTE-FDD-LTEBOX-Container](https://jenkins-oai.eurecom.fr/job/RAN-LTE-FDD-LTEBOX-Container/)
-  - Purpose: tests RRC inactivity timers, different bandwidths, IF4p5 fronthaul
-  - Hardware: USRP B210, 2x COTS UE
-  - Labels:
-    https://github.com/duranta-project/openairinterface5g/labels/4G-LTE
-- [RAN-LTE-FDD-OAIUE-OAICN4G-Container](https://jenkins-oai.eurecom.fr/job/RAN-LTE-FDD-OAIUE-OAICN4G-Container/)
-  - Purpose: tests OAI 4G for 10 MHz/TM1; known to be unstable
-  - Hardware: USRP B210 (eNB + lteUE)
-  - Labels:
-    https://github.com/duranta-project/openairinterface5g/labels/4G-LTE
-- [RAN-LTE-TDD-2x2-Container](https://jenkins-oai.eurecom.fr/view/RAN/job/RAN-LTE-TDD-2x2-Container/)
-  - Purpose: TM1 and TM2 test, IF4p5 fronthaul
-  - Hardware: USRP N310, Quectel UE
-  - Labels:
-    https://github.com/duranta-project/openairinterface5g/labels/4G-LTE
-- [RAN-LTE-TDD-LTEBOX-Container](https://jenkins-oai.eurecom.fr/job/RAN-LTE-TDD-LTEBOX-Container/)
-  - Purpose: TM1 over bandwidths 5, 10, 20 MHz in Band 40, default scheduler for 20 MHz
-  - Hardware: USRP B210, 2x COTS UE
-  - Labels:
-    https://github.com/duranta-project/openairinterface5g/labels/4G-LTE
-- [RAN-NSA-B200-Module-LTEBOX-Container](https://jenkins-oai.eurecom.fr/job/RAN-NSA-B200-Module-LTEBOX-Container/)
-  - Purpose: basic NSA test
-  - Hardware: USRP B200 (eNB + gNB), Quectel UE
-  - Labels:
-    https://github.com/duranta-project/openairinterface5g/labels/4G-LTE
-    https://github.com/duranta-project/openairinterface5g/labels/5G-NR
 - [RAN-PhySim-Cluster-4G](https://jenkins-oai.eurecom.fr/job/RAN-PhySim-Cluster-4G/)
   - Purpose: tests 4G physical simulators (`dlsim`,`ulsim`, etc.)
   - Labels:
@@ -206,6 +188,54 @@ please also refer to the [dedicated documentation](../docker/README.md).
   - Labels:
     https://github.com/duranta-project/openairinterface5g/labels/5G-NR
     https://github.com/duranta-project/openairinterface5g/labels/nrUE
+- [RAN-Channel-Simulation](https://jenkins-oai.eurecom.fr/job/RAN-Channel-Simulation/)
+  - Purpose: PHY simulators using CUDA channel simulation, along with several unit tests
+  - Labels:
+    https://github.com/duranta-project/openairinterface5g/labels/5G-NR
+- [RAN-SA-ORU-CN5G](https://jenkins-oai.eurecom.fr/job/RAN-SA-ORU-CN5G/)
+  - Purpose: FHI 7.2 testing with 40 MHz bandwidth, OAI O-RU
+  - Labels:
+    https://github.com/duranta-project/openairinterface5g/labels/5G-NR
+    https://github.com/duranta-project/openairinterface5g/labels/O-RU
+- [RAN-VRT-Sim-Test-5G](https://jenkins-oai.eurecom.fr/job/RAN-VRT-Sim-Test-5G/)
+  - Purpose: uses VRTsim to evaluate performance and functionality across a variety of test scenarios
+  - Labels:
+    https://github.com/duranta-project/openairinterface5g/labels/5G-NR
+    https://github.com/duranta-project/openairinterface5g/labels/nrUE
+
+#### Hardware Test pipelines
+
+These pipelines are only executed if the
+https://github.com/duranta-project/openairinterface5g/labels/CI-HW
+label is set. Trigger those if your changes have an impact on over-the-air
+transmission or are not adequately tested by virtualized tests.
+
+- [RAN-LTE-FDD-LTEBOX-Container](https://jenkins-oai.eurecom.fr/job/RAN-LTE-FDD-LTEBOX-Container/)
+  - Purpose: tests RRC inactivity timers, different bandwidths, IF4p5 fronthaul
+  - Hardware: USRP B210, 2x COTS UE
+  - Labels:
+    https://github.com/duranta-project/openairinterface5g/labels/4G-LTE
+- [RAN-LTE-FDD-OAIUE-OAICN4G-Container](https://jenkins-oai.eurecom.fr/job/RAN-LTE-FDD-OAIUE-OAICN4G-Container/)
+  - Purpose: tests OAI 4G for 10 MHz/TM1; known to be unstable
+  - Hardware: USRP B210 (eNB + lteUE)
+  - Labels:
+    https://github.com/duranta-project/openairinterface5g/labels/4G-LTE
+- [RAN-LTE-TDD-2x2-Container](https://jenkins-oai.eurecom.fr/view/RAN/job/RAN-LTE-TDD-2x2-Container/)
+  - Purpose: TM1 and TM2 test, IF4p5 fronthaul
+  - Hardware: USRP N310, Quectel UE
+  - Labels:
+    https://github.com/duranta-project/openairinterface5g/labels/4G-LTE
+- [RAN-LTE-TDD-LTEBOX-Container](https://jenkins-oai.eurecom.fr/job/RAN-LTE-TDD-LTEBOX-Container/)
+  - Purpose: TM1 over bandwidths 5, 10, 20 MHz in Band 40, default scheduler for 20 MHz
+  - Hardware: USRP B210, 2x COTS UE
+  - Labels:
+    https://github.com/duranta-project/openairinterface5g/labels/4G-LTE
+- [RAN-NSA-B200-Module-LTEBOX-Container](https://jenkins-oai.eurecom.fr/job/RAN-NSA-B200-Module-LTEBOX-Container/)
+  - Purpose: basic NSA test
+  - Hardware: USRP B200 (eNB + gNB), Quectel UE
+  - Labels:
+    https://github.com/duranta-project/openairinterface5g/labels/4G-LTE
+    https://github.com/duranta-project/openairinterface5g/labels/5G-NR
 - [RAN-SA-AW2S-CN5G](https://jenkins-oai.eurecom.fr/job/RAN-SA-AW2S-CN5G/)
   - Purpose: 5G-NR SA test; multi UE testing using Amarisoft UE simulator
   - Hardware: AW2S Jaguar, Amarisoft UE simulator
@@ -255,10 +285,6 @@ please also refer to the [dedicated documentation](../docker/README.md).
   - Details:
     - OpenShift cluster for CN deployment
     - Attenuator (Mini-Circuits RC4DAT-6G-60), controlled from rocket
-- [RAN-Channel-Simulation](https://jenkins-oai.eurecom.fr/job/RAN-Channel-Simulation/)
-  - Purpose: PHY simulators using CUDA channel simulation, along with several unit tests
-  - Labels:
-    https://github.com/duranta-project/openairinterface5g/labels/5G-NR
 - [RAN-SA-AERIAL-OAIUE-CN5G](https://jenkins-oai.eurecom.fr/job/RAN-SA-AERIAL-OAIUE-CN5G/)
   - Purpose: 5G-NR SA test setup with NVIDIA Aerial and OAI UE
   - Hardware: WNC RU + NVIDIA Aerial cuBB, USRP B210 (nrUE)
@@ -274,22 +300,12 @@ please also refer to the [dedicated documentation](../docker/README.md).
   - Details:
     - OpenShift cluster for CN deployment
     - FHI 7.2 Configuration and Performance Management via NETCONF session of an O-RU
-- [RAN-SA-ORU-CN5G](https://jenkins-oai.eurecom.fr/job/RAN-SA-ORU-CN5G/)
-  - Purpose: FHI 7.2 testing with 40 MHz bandwidth, OAI O-RU
-  - Labels:
-    https://github.com/duranta-project/openairinterface5g/labels/5G-NR
-    https://github.com/duranta-project/openairinterface5g/labels/O-RU
 - [RAN-SA-FHI72-FR2-CN5G](https://jenkins-oai.eurecom.fr/view/RAN/job/RAN-SA-FHI72-FR2-CN5G/)
   - Purpose: FHI 7.2 testing with 100 MHz bandwidth, 2 layers in DL
   - Hardware: Microamp FR2 O-RU, Quectel UE
   - Labels:
     https://github.com/duranta-project/openairinterface5g/labels/5G-NR
   - Details: OpenShift cluster for CN deployment
-- [RAN-VRT-Sim-Test-5G](https://jenkins-oai.eurecom.fr/job/RAN-VRT-Sim-Test-5G/)
-  - Purpose: uses VRTsim to evaluate performance and functionality across a variety of test scenarios
-  - Labels:
-    https://github.com/duranta-project/openairinterface5g/labels/5G-NR
-    https://github.com/duranta-project/openairinterface5g/labels/nrUE
 - [RAN-SA-Celeos-NTN](https://jenkins-oai.eurecom.fr/job/RAN-SA-Celeos-NTN/)
   - Purpose: test NTN GEO with Celeos channel emulator
   - Hardware: USRP B210 (gNB + nrUE), USRP X300 (Celeos channel emulator)
