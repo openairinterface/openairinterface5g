@@ -639,6 +639,7 @@ static void test_bearer_context_modification_request(void)
   drb_to_mod.qosFlows[1] = dummy_qos_flows;
   drb_to_mod.qosFlows[1].qfi = 10;
   drb_to_mod.qosFlows[1].qos_params.qos_characteristics.non_dynamic.fiveqi = 10;
+  drb_to_mod.pdcp_count_reset = true;
 
   DRB_nGRAN_to_mod_t drb_to_mod_2 = drb_to_mod_template(2);
   *drb_to_mod_2.pdcp_config = dummy_pdcp_config;
