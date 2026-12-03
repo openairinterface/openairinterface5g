@@ -10,6 +10,7 @@
     <desc>Pull Images from Local Registry</desc>
     <node>localhost</node>
     <images>oai-gnb oai-nr-ue</images>
+    <tag_prefix>arm_</tag_prefix>
   </testCase>
 
   <testCase>
