@@ -36,11 +36,12 @@ nrUE_params_t *get_nrUE_params(void)
 }
 /* no TUN interface for the UE stub: no user plane, and the test runs without root.
  * The NAS requires a descriptor: /dev/null, never read as the UE stub RRC ignores NAS_TUN_REQ */
-void nr_ue_tun_create_ip_if(nas_ue_pdu_tun_t *t, const char *ipv4, const char *ipv6)
+void nr_ue_tun_create_ip_if(nas_ue_pdu_tun_t *t, const char *ipv4, const char *ipv4_netmask, const char *ipv6)
 {
   if (t->sock < 0)
     t->sock = open("/dev/null", O_RDWR);
   UNUSED(ipv4);
+  UNUSED(ipv4_netmask);
   UNUSED(ipv6);
 }
 void nr_ue_tun_create_eth_if(nas_ue_pdu_tun_t *t)
