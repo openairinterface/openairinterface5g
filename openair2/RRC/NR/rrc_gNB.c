@@ -2857,7 +2857,7 @@ static void rrc_CU_process_ue_context_setup_response(MessageDef *msg_p, instance
      * seems buggy and does not ack, so simply check that locally we activated */
     AssertFatal(UE->Srb[1].Active && UE->Srb[2].Active, "SRBs 1 and 2 must be active during DRB Establishment");
     store_du_f1u_tunnel(resp->drbs, resp->drbs_len, UE);
-    if (num_drb == 0)
+    if (UE->ho_context == NULL)
       e1_send_bearer_updates(rrc, UE, resp->drbs_len, resp->drbs);
     else
       cuup_notify_reestablishment(rrc, UE);
