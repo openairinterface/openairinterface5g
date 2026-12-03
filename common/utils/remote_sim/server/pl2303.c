@@ -94,7 +94,15 @@ void put_bytes_pl2303(card_t *card, unsigned char *bytes, int count)
   for (int i = 0; i < count; i++) debug(" %2.2x", bytes[i]);
   debug("\n");
   /* to be refined if needed (write() may return < count) */
-  if (write(card->pl2303.fd, bytes, count) != count) { error("put_bytes failed\n"); exit(1); }
+  /* the cast (unsigned)count is to avoid a warning when compiling as:
+   * gcc -fno-sanitize-recover=all -fsanitize=undefined -O2 -c -o pl2303.o pl2303.c
+   * warning is:
+   * pl2303.c: In function ‘put_bytes_pl2303’:
+   * pl2303.c:96:7: warning: ‘write’ specified size between \
+   * 18446744071562067968 and 18446744073709551615 exceeds maximum object \
+   * size 9223372036854775807 [-Wstringop-overflow=]
+   */
+  if (write(card->pl2303.fd, bytes, (unsigned)count) != count) { error("put_bytes failed\n"); exit(1); }
 
   /* bytes are echoed back, swallow them */
   char x[count];
