@@ -1327,10 +1327,13 @@ void *oru_south_read_thread(void *arg)
   int slot, frame;
   uint32_t start_frame = 0, start_slot = 0;
   uint64_t hyper_frame = 0;
+  // Absolute symbol of the next south-side symbol, counted from the anchor point (keeps the hyperframe)
+  uint64_t south_abs = 0;
   struct timespec utc_anchor_point;
   if (ru->rfdevice.get_timestamp) {
     AssertFatal(ru->rfdevice.get_timestamp != NULL, "rfdevice has no capability to translate UTC timestamp to sample index\n");
     oru_fh_get_utc_anchor_point(oru->fronthaul, &hyper_frame, &start_frame, &start_slot, &utc_anchor_point);
+    south_abs = oru_fh_absolute_symbol(oru->fronthaul, hyper_frame, start_frame, start_slot, 0);
     int64_t start_timestamp = ru->rfdevice.get_timestamp(&ru->rfdevice, &utc_anchor_point);
 
     const int num_samples = 3000;
@@ -1345,6 +1348,7 @@ void *oru_south_read_thread(void *arg)
     openair0_timestamp_t next_timestamp = timestamp + num_samples_read;
     while (next_timestamp > start_timestamp) {
       start_timestamp += get_samples_slot_duration(fp, start_slot, 1);
+      south_abs += NR_SYMBOLS_PER_SLOT;
       start_slot++;
       if (start_slot == fp->slots_per_frame) {
         start_slot = 0;
@@ -1376,6 +1380,7 @@ void *oru_south_read_thread(void *arg)
       AssertFatal(num_samples_read == num_samples, "Unexpected number of samples received\n");
     }
     oru_fh_get_utc_anchor_point(oru->fronthaul, &hyper_frame, &start_frame, &start_slot, &utc_anchor_point);
+    south_abs = oru_fh_absolute_symbol(oru->fronthaul, hyper_frame, start_frame, start_slot, 0);
     timestamp += num_samples;
     notify_north_read(hyper_frame, start_frame, start_slot, timestamp);
   }
@@ -1425,11 +1430,18 @@ void *oru_south_read_thread(void *arg)
         ul_calendar_add(ul_cal, &beam_queue, &fft_queue, oru, reader_abs, &new_job);
       }
 
-      if (rx_slot_type == NR_UPLINK_SLOT || rx_slot_type == NR_MIXED_SLOT) {
+      const bool ul_symbol = rx_slot_type == NR_UPLINK_SLOT || rx_slot_type == NR_MIXED_SLOT;
+      const int prach_symbol = get_prach_symbol(oru, frame, slot, symbol, ru->numerology);
+      if (ul_symbol || prach_symbol != -1) {
+        // rfsimulator delivers UE samples up to a few slots before their air time. Hold the symbol until a
+        // real O-RU would have received it; with an RF device or vrtsim this returns at once.
+        oru_fh_wait_symbol_end(oru->fronthaul, south_abs);
+      }
+      south_abs++;
+      if (ul_symbol) {
         // Dispatch the jobs parked on this symbol's calendar entry
         ul_calendar_tick(ul_cal, &beam_queue, &fft_queue, oru, reader_abs);
       }
-      int prach_symbol = get_prach_symbol(oru, frame, slot, symbol, ru->numerology);
       if (prach_symbol != -1)
         receive_prach(oru, frame, slot, symbol, prach_symbol);
     }

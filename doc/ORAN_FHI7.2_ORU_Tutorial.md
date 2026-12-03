@@ -136,6 +136,13 @@ a software synchronization mechanism is used:
    time due to software/host buffering. This delay is compensated by
    adjusting the O-RU's delay profile parameters (`T2a_up` and `T2a_cp`).
 
+### C. Uplink forwarding time
+With `rfsimulator` the UE's samples can arrive several slots before their OTA
+time, and the O-DU discards uplink U-plane that arrives before the symbol's
+reception window. The `south_read` thread holds every uplink and PRACH symbol
+until the fronthaul clock has passed the end of that symbol. With an RF device
+the hold has no effect.
+
 ---
 
 ## 4. Architecture
