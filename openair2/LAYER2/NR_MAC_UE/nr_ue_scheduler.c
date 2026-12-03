@@ -910,15 +910,17 @@ nfapi_nr_ue_csi_payload_t nr_ue_aperiodic_csi_reporting(NR_UE_MAC_INST_t *mac, d
       NR_CSI_ReportConfigId_t id = reportconfig->reportConfigId;
       NR_CSI_MeasConfig_t *csi_measconfig = mac->sc_info.csi_MeasConfig;
       int found = -1;
-      for (int c = 0; c < csi_measconfig->csi_ReportConfigToAddModList->list.count; c++) {
-        NR_CSI_ReportConfig_t *report_config = csi_measconfig->csi_ReportConfigToAddModList->list.array[c];
-        if (report_config->reportConfigId == id) {
-          struct NR_CSI_ReportConfig__reportConfigType__aperiodic__reportSlotOffsetList *offset_list = &report_config->reportConfigType.choice.aperiodic->reportSlotOffsetList;
-          AssertFatal(tda < offset_list->list.count, "TDA index from DCI %d exceeds slot offset list %d\n", tda, offset_list->list.count);
-          if (*k2 < *offset_list->list.array[tda])
-            *k2 = *offset_list->list.array[tda];
-          found = c;
-          break;
+      if (csi_measconfig && csi_measconfig->csi_ReportConfigToAddModList) {
+        for (int c = 0; c < csi_measconfig->csi_ReportConfigToAddModList->list.count; c++) {
+          NR_CSI_ReportConfig_t *report_config = csi_measconfig->csi_ReportConfigToAddModList->list.array[c];
+          if (report_config->reportConfigId == id) {
+            struct NR_CSI_ReportConfig__reportConfigType__aperiodic__reportSlotOffsetList *offset_list = &report_config->reportConfigType.choice.aperiodic->reportSlotOffsetList;
+            AssertFatal(tda < offset_list->list.count, "TDA index from DCI %d exceeds slot offset list %d\n", tda, offset_list->list.count);
+            if (*k2 < *offset_list->list.array[tda])
+              *k2 = *offset_list->list.array[tda];
+            found = c;
+            break;
+          }
         }
       }
       AssertFatal(found >= 0, "Couldn't find csi-ReportConfig with ID %ld\n", id);
@@ -1198,6 +1200,8 @@ static NR_CSI_ResourceConfigId_t find_CSI_resourceconfig(NR_CSI_MeasConfig_t *cs
 static uint8_t set_csirs_measurement_bitmap(NR_CSI_MeasConfig_t *csi_measconfig, NR_CSI_ResourceConfigId_t csi_res_id)
 {
   uint8_t meas_bitmap = 0;
+  if (!csi_measconfig || !csi_measconfig->csi_ReportConfigToAddModList)
+    return meas_bitmap;
   if (csi_res_id > NR_maxNrofCSI_ResourceConfigurations)
     return meas_bitmap; // CSI-RS for tracking
   for(int i = 0; i < csi_measconfig->csi_ReportConfigToAddModList->list.count; i++) {
