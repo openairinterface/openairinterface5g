@@ -1161,7 +1161,9 @@ int main(int argc, char *argv[])
         pusch_pdu->pusch_ptrs.num_ptrs_ports = 1;
         pusch_pdu->maintenance_parms_v3.ldpcBaseGraph = get_BG(TBS, code_rate);
         pusch_pdu->param_v4.numSpatialStreamIndices = conf.pusch_AntennaPorts;
-        memcpy(pusch_pdu->param_v4.spatialStreamIndices, conf.spatial_stream_index, sizeof(conf.spatial_stream_index));
+        memcpy(pusch_pdu->param_v4.spatialStreamIndices,
+               conf.spatial_stream_index,
+               sizeof(pusch_pdu->param_v4.spatialStreamIndices));
 
         // if transform precoding is enabled
         if (transform_precoding == transformPrecoder_enabled) {
