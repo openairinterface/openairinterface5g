@@ -550,7 +550,7 @@ if(ENABLE_PHYSIM_TESTS)
     physim.5g.nr_dlsim.offset.test1
     physim.5g.nr_dlsim.mcs.mimo.test1
     physim.5g.nr_dlsim.mcs.mimo.test6
-    physim.5g.nr_dlsim.dmrs.ptrs.test1
+    physim.5g.nr_dlsim.dmrs.ptrs.csirs.test1
     physim.5g.nr_dlschsim.test1
     physim.5g.nr_dlschsim.test2
     physim.5g.nr_dlschsim.test3
