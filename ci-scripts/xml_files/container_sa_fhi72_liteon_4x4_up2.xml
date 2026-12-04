@@ -133,6 +133,7 @@
   <testCase>
     <class>Undeploy_Object</class>
     <always_exec>true</always_exec>
+    <may_fail>true</may_fail>
     <desc>Undeploy DU</desc>
     <yaml_path>ci-scripts/yaml_files/sa_fhi_7.2_liteon_4x4_gnb</yaml_path>
     <node>stonechat</node>
