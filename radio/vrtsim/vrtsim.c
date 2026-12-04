@@ -1099,25 +1099,22 @@ static int vrtsim_read(openair0_device_t *device, openair0_timestamp_t *ptimesta
   }
   if (vrtsim_state->role == ROLE_SERVER) {
     if (vrtsim_state->num_ues > 1) {
-      /* Multi-UE UL combining */
-      for (int aarx = 0; aarx < nbAnt; aarx++)
-        memset(samplesVoid[aarx], 0, nsamps * sizeof(sample_t));
+      /* Multi-UE UL combining: the air sums the UEs. The first UE's streams are read into the output and the others
+       * are added to it in place from the ring, saturating. */
       for (int u = 0; u < vrtsim_state->num_ues; u++) {
         for (int aarx = 0; aarx < nbAnt; aarx++) {
           int stream = u * nbAnt + aarx;
-          sample_t buffer[nsamps];
-          int ret = shm_td_iq_channel_rx(vrtsim_state->channel, vrtsim_state->last_received_sample, nsamps, stream, buffer);
+          uint64_t ts = vrtsim_state->last_received_sample;
+          int ret = u == 0 ? shm_td_iq_channel_rx(vrtsim_state->channel, ts, nsamps, stream, samplesVoid[aarx])
+                           : shm_td_iq_channel_rx_add(vrtsim_state->channel, ts, nsamps, stream, samplesVoid[aarx]);
           if (ret == CHANNEL_ERROR_TOO_LATE) {
             vrtsim_state->rx_samples_late += nsamps;
           } else if (ret == CHANNEL_ERROR_TOO_EARLY) {
             vrtsim_state->rx_early += 1;
           }
-          int16_t *out = (int16_t *)samplesVoid[aarx];
-          int16_t *in = (int16_t *)buffer;
-          for (int i = 0; i < nsamps * 2; i++) {
-            int32_t sum = (int32_t)out[i] + (int32_t)in[i];
-            out[i] = (int16_t)((sum > 32767) ? 32767 : (sum < -32768) ? -32768 : sum);
-          }
+          // A stream that cannot be read adds nothing: start the sum from zeros.
+          if (u == 0 && ret != CHANNEL_NO_ERROR)
+            memset(samplesVoid[aarx], 0, nsamps * sizeof(sample_t));
         }
       }
     } else {

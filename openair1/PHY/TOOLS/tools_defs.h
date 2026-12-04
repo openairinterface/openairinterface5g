@@ -609,18 +609,36 @@ static inline void multadd_cpx_vector(const c16_t *x1, const c16_t *x2, c16_t *y
   Element-wise saturating accumulation of one complex vector into another: y = sat16(y + x).
   @param x - input, added into y   in the format  |Re0 Im0 Re1 Im1|,......,|Re(N-2)  Im(N-2) Re(N-1) Im(N-1)|
   @param y - accumulator, updated in place, same format
-  @param N - the number of complex numbers (any N; the remainder past the last full 128-bit
+  @param N - the number of complex numbers (any N; the remainder past the last full-width
              register is handled by a scalar tail, unlike multadd_cpx_vector() above)
+  x and y may start at any sample: all loads and stores are unaligned.
 */
 static inline void add_cpx_vector(const c16_t *x, c16_t *y, const uint32_t N)
 {
-  const simd_q15_t *x_128 = (const simd_q15_t *)x;
-  simd_q15_t *y_128 = (simd_q15_t *)y;
-  const uint32_t n_simd = N / 4; // 4 complex (8 int16 lanes) per 128-bit register
-  for (uint32_t i = 0; i < n_simd; i++) {
-    y_128[i] = adds_int16(y_128[i], x_128[i]);
+  uint32_t i = 0;
+#if defined(__x86_64__) || defined(__i386__)
+#if defined(__AVX512F__) && defined(__AVX512BW__)
+  for (; i < (N & ~15u); i += 16) {
+    const simde__m512i y512 = simde_mm512_loadu_si512((const simde__m512i *)(y + i));
+    const simde__m512i x512 = simde_mm512_loadu_si512((const simde__m512i *)(x + i));
+    simde_mm512_storeu_si512((simde__m512i *)(y + i), simde_mm512_adds_epi16(y512, x512));
   }
-  for (uint32_t i = n_simd * 4; i < N; i++) {
+#endif
+#ifdef __AVX2__
+  for (; i < (N & ~7u); i += 8) {
+    const simde__m256i y256 = simde_mm256_loadu_si256((const simde__m256i *)(y + i));
+    const simde__m256i x256 = simde_mm256_loadu_si256((const simde__m256i *)(x + i));
+    simde_mm256_storeu_si256((simde__m256i *)(y + i), simde_mm256_adds_epi16(y256, x256));
+  }
+#endif
+#endif // defined(__x86_64__) || defined(__i386__)
+  // portable 128-bit tier: SSE2 on x86 (remainder of the wider tiers), NEON elsewhere via SIMDe
+  for (; i < (N & ~3u); i += 4) {
+    const simde__m128i y128 = simde_mm_loadu_si128((const simde__m128i *)(y + i));
+    const simde__m128i x128 = simde_mm_loadu_si128((const simde__m128i *)(x + i));
+    simde_mm_storeu_si128((simde__m128i *)(y + i), simde_mm_adds_epi16(y128, x128));
+  }
+  for (; i < N; i++) {
     int32_t r = (int32_t)y[i].r + x[i].r;
     int32_t im = (int32_t)y[i].i + x[i].i;
     y[i].r = r > INT16_MAX ? INT16_MAX : r < INT16_MIN ? INT16_MIN : (int16_t)r;
