@@ -21,6 +21,10 @@ static int nout;
 /* each SDU carries its COUNT as payload */
 static void deliver_sdu(void *data, nr_pdcp_entity_t *e, char *buf, int size, const nr_pdcp_integrity_data_t *msg_integrity)
 {
+  UNUSED(data);
+  UNUSED(e);
+  UNUSED(size);
+  UNUSED(msg_integrity);
   uint32_t count;
   memcpy(&count, buf, sizeof(count));
   out[nout++] = count;
