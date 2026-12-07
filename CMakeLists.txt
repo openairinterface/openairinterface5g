@@ -2184,7 +2184,11 @@ if(ENABLE_TESTS)
       NAME benchmark
       GITHUB_REPOSITORY google/benchmark
       VERSION 1.9.0
-      OPTIONS "BENCHMARK_ENABLE_TESTING OFF" "BENCHMARK_ENABLE_WERROR OFF"
+      OPTIONS
+        "BENCHMARK_ENABLE_TESTING OFF"
+        "BENCHMARK_ENABLE_WERROR OFF"
+        "CMAKE_CXX_FLAGS ${CMAKE_CXX_FLAGS} -Wno-error"
+        "CMAKE_C_FLAGS ${CMAKE_C_FLAGS} -Wno-error"
     )
   endif()
 endif()
