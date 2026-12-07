@@ -244,6 +244,7 @@ static int nr_pdcp_entity_process_sdu(nr_pdcp_entity_t *entity,
                                       char *pdu_buffer,
                                       int pdu_max_size)
 {
+  UNUSED(sdu_id);
   uint32_t count;
   int      sn;
   int      header_size;
