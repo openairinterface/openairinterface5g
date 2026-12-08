@@ -15,6 +15,9 @@ directory `build/` and start testing the Rel16 PRS use cases.
 In both the gNB and nrUE config files, the PRS parameters are configured under
 the `prs_config` section. The nrUE can receive downlink PRS from multiple gNBs
 simultaneously, so the nrUE config contains one `prs_config` section per gNB.
+The gNB config contains one entry of `prs_config` per cell, in the order of the
+`gNBs` list: a cell without an entry does not transmit PRS. The NRPPa TRP
+information reports the PRS configuration of the first cell.
 These parameters can be changed to suit your test scenario.
 
 As of now, PRS **comb sizes 2 and 4** are supported and validated with an R&S
@@ -54,8 +57,6 @@ documented in `openair2/COMMON/prs_nr_paramdef.h`.
 signalled in steps of 4 PRBs (TS 38.473 §9.3.1.176). `CombSize`,
 `PRSResourceRepetition` and `PRSResourceTimeGap` are restricted to the values
 allowed by the specification.
-
-> Note: PRS transmission and reception can only be validated in `phy-test` mode.
 
 ## gNB in `phy-test` mode
 

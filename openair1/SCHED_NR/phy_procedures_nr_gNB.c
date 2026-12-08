@@ -425,26 +425,28 @@ static void nr_generate_csi_rs_gNB(PHY_VARS_gNB *gNB, int slot, const nfapi_nr_d
                               prb_mask_words);
 }
 
-static nfapi_nr_dl_tti_prs_pdu_rel16_t get_prs_pdu(const prs_config_t *prs_config)
-{
-  return (nfapi_nr_dl_tti_prs_pdu_rel16_t){.combSize = prs_config->CombSize,
-                                           .combOffset = prs_config->REOffset,
-                                           .nIdPrs = prs_config->NPRSID,
-                                           .numSymbols = prs_config->NumPRSSymbols,
-                                           .firstSymbol = prs_config->SymbolStart,
-                                           .numRbs = prs_config->NumRB,
-                                           .startRb = prs_config->RBOffset,
-                                           .symbolPuncturingBitmap = 0x3FFF};
-}
-
-static void nr_generate_prs_gNB(PHY_VARS_gNB *gNB,
-                                int slot,
-                                int slot_prs,
-                                const nfapi_nr_dl_tti_prs_pdu_rel16_t *prs_pdu,
-                                int prb_mask_words)
+static void nr_generate_prs_gNB(PHY_VARS_gNB *gNB, int slot, const nfapi_nr_dl_tti_prs_pdu_rel16_t *prs_pdu, int prb_mask_words)
 {
   const NR_DL_FRAME_PARMS *fp = &gNB->frame_parms;
-  if (!nr_generate_prs(slot_prs, gNB->common_vars.txdataF[0], AMP, prs_pdu, fp))
+  const nfapi_nr_tx_precoding_and_beamforming_t *pb = &prs_pdu->precodingAndBeamforming;
+  AssertFatal(!nr_dbt_pdu(&gNB->common_vars, pb), "PRS with the digital beam table is not supported\n");
+  const uint16_t beam_id = pb->prgs_list[0].dig_bf_interface_list[0].beam_idx;
+  const uint16_t ant_port = get_first_ant_idx(gNB->enable_analog_das,
+                                              fp->nb_antennas_tx / gNB->common_vars.num_beams_period,
+                                              beam_id,
+                                              prs_pdu->spatialStreamIndexPresent ? prs_pdu->spatialStreamIndex : 0);
+  AssertFatal(ant_port < gNB->common_vars.num_tx_bb, "PRS on port %d of %d\n", ant_port, gNB->common_vars.num_tx_bb);
+  if (pb->dig_bf_interfaces > 0)
+    beam_index_allocation(beam_id,
+                          ant_port,
+                          1,
+                          fp->symbols_per_slot,
+                          slot,
+                          SL_to_bitmap(prs_pdu->firstSymbol, prs_pdu->numSymbols),
+                          gNB->common_vars.num_tx_bb,
+                          gNB->common_vars.num_beams_period,
+                          gNB->common_vars.beam_id);
+  if (!nr_generate_prs(slot, gNB->common_vars.txdataF[ant_port], AMP, prs_pdu, fp))
     return;
 
   if (!gNB->phase_comp)
@@ -457,7 +459,7 @@ static void nr_generate_prs_gNB(PHY_VARS_gNB *gNB,
       mark_prb_range(&local_phase_comp_prb_mask[0][0], prb_mask_words, symbol, prs_pdu->startRb, prs_pdu->numRbs);
   }
 
-  c16_t *prs_txdataF[] = {gNB->common_vars.txdataF[0]};
+  c16_t *prs_txdataF[] = {gNB->common_vars.txdataF[ant_port]};
   apply_nr_rotation_TX_masked(fp, prs_txdataF, 1, fp->symbol_rotation[0], slot, &local_phase_comp_prb_mask[0][0], prb_mask_words);
 }
 
@@ -481,22 +483,6 @@ void phy_procedures_gNB_TX(PHY_VARS_gNB *gNB,
     memset(gNB->common_vars.txdataF[aa], 0, fp->samples_per_slot_wCP * sizeof(**gNB->common_vars.txdataF));
   }
 
-  // Check for PRS slot - section 7.4.1.7.4 in 3GPP rel16 38.211
-  for(int rsc_id = 0; rsc_id < gNB->prs_vars.NumPRSResources; rsc_id++)
-  {
-    prs_config_t *prs_config = &gNB->prs_vars.prs_cfg[rsc_id];
-    for (int i = 0; i < prs_config->PRSResourceRepetition; i++)
-    {
-      if( (((frame*fp->slots_per_frame + slot) - (prs_config->PRSResourceSetPeriod[1] + prs_config->PRSResourceOffset)+prs_config->PRSResourceSetPeriod[0])%prs_config->PRSResourceSetPeriod[0]) == i*prs_config->PRSResourceTimeGap )
-      {
-        int slot_prs = (slot - i * prs_config->PRSResourceTimeGap + fp->slots_per_frame) % fp->slots_per_frame;
-        LOG_D(PHY,"gNB_TX: frame %d, slot %d, slot_prs %d, PRS Resource ID %d\n",frame, slot, slot_prs, rsc_id);
-        const nfapi_nr_dl_tti_prs_pdu_rel16_t prs_pdu = get_prs_pdu(prs_config);
-        nr_generate_prs_gNB(gNB, slot, slot_prs, &prs_pdu, prb_mask_words);
-      }
-    }
-  }
-
   for (int i = 0; i < UL_dci_req->numPdus; ++i)
     nr_generate_dci(gNB, &UL_dci_req->ul_dci_pdu_list[i].pdcch_pdu.pdcch_pdu_rel15, &gNB->frame_parms, slot, prb_mask_words);
 
@@ -518,7 +504,7 @@ void phy_procedures_gNB_TX(PHY_VARS_gNB *gNB,
         csi_list[n_csi++] = &dl_tti_pdu->csi_rs_pdu.csi_rs_pdu_rel15;
         break;
       case NFAPI_NR_DL_TTI_PRS_PDU_TYPE:
-        nr_generate_prs_gNB(gNB, slot, slot, &dl_tti_pdu->prs_pdu.prs_pdu_rel16, prb_mask_words);
+        nr_generate_prs_gNB(gNB, slot, &dl_tti_pdu->prs_pdu.prs_pdu_rel16, prb_mask_words);
         break;
       case NFAPI_NR_DL_TTI_PDSCH_PDU_TYPE: {
         int tx_data_idx = dl_tti_pdu->pdsch_pdu.pdsch_pdu_rel15.pduIndex;

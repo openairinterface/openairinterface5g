@@ -1327,9 +1327,9 @@ static void fill_prs_configuration(f1ap_prs_configuration_t *out,
     set->point_a = du_cell->tdd.freqinfo.arfcn;
   }
   set->num_rb = cfg->num_rb;
-  set->start_prb = cfg->rb_offset;
+  set->start_prb = cfg->start_rb;
   set->comb_size = cfg->comb_size;
-  set->cp_type = 0;
+  set->cp_type = cfg->cp_type;
   set->resource_set_periodicity = cfg->period;
   set->resource_set_slot_offset = cfg->offset;
   set->resource_repetition_factor = cfg->repetition;
@@ -1344,12 +1344,13 @@ static void fill_prs_configuration(f1ap_prs_configuration_t *out,
   set->prs_resource_list_length = cfg->num_prs_resources;
   set->prs_resource = calloc_or_fail(cfg->num_prs_resources, sizeof(*set->prs_resource));
   for (int k = 0; k < cfg->num_prs_resources; k++) {
+    const nr_mac_prs_resource_t *res = &cfg->resource[k];
     f1ap_prs_resource_t *r = &set->prs_resource[k];
     r->prs_resource_id = k;
-    r->sequence_id = cfg->resource[k].sequence_id;
-    r->re_offset = cfg->resource[k].re_offset;
-    r->resource_slot_offset = cfg->resource[k].slot_offset;
-    r->resource_symbol_offset = cfg->resource[k].symbol_start;
+    r->sequence_id = res->sequence_id;
+    r->re_offset = res->comb_offset;
+    r->resource_slot_offset = res->slot_offset;
+    r->resource_symbol_offset = res->first_symbol;
   }
 }
 
@@ -1396,7 +1397,9 @@ static void create_trp_info_item(const f1ap_trp_information_req_t *req,
         break;
       case F1AP_TRP_INFORMATION_TYPE_ITEM_PRS_CONFIG:
         trp_info_type_resp_item->present = F1AP_TRP_INFORMATION_TYPE_RESPONSE_ITEM_PR_PRSCONFIGURATION;
-        fill_prs_configuration(&trp_info_type_resp_item->choice.prs_configuration, mac->prs_config, du_cell);
+        fill_prs_configuration(&trp_info_type_resp_item->choice.prs_configuration,
+                               nr_mac_get_cell_by_idx(mac, 0)->prs_config,
+                               du_cell);
         break;
       case F1AP_TRP_INFORMATION_TYPE_ITEM_SSB_CONFIG:
         AssertFatal(false, "SSB config not supported\n");
@@ -1461,7 +1464,7 @@ void trp_information_request(const f1ap_trp_information_req_t *req)
     bool unsupported = false;
     switch (types->trp_information_type_item[i]) {
       case F1AP_TRP_INFORMATION_TYPE_ITEM_PRS_CONFIG:
-        unsupported = (mac->prs_config == NULL);
+        unsupported = (nr_mac_get_cell_by_idx(mac, 0)->prs_config == NULL);
         break;
       case F1AP_TRP_INFORMATION_TYPE_ITEM_SSB_CONFIG:
       case F1AP_TRP_INFORMATION_TYPE_ITEM_SFN_INIT_TIME:

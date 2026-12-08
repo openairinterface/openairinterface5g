@@ -3271,6 +3271,80 @@ uint16_t get_fapi_csi_index(nfapi_nr_dl_tti_request_body_t *dl_req, nfapi_nr_dl_
   return csi_index;
 }
 
+void nr_schedule_prs(gNB_MAC_INST *gNB_mac, nr_cell_sched_t *cell, frame_t frame, slot_t slot, nfapi_nr_dl_tti_request_t *DL_req)
+{
+  const nr_mac_prs_config_t *prs = cell->prs_config;
+  if (prs == NULL)
+    return;
+
+  const NR_ServingCellConfigCommon_t *scc = cell->common_channels.ServingCellConfigCommon;
+  const NR_SCS_SpecificCarrier_t *carrier = scc->downlinkConfigCommon->frequencyInfoDL->scs_SpecificCarrierList.list.array[0];
+  const int slots_frame = cell->frame_structure.numb_slots_frame;
+  const NR_COMMON_channels_t *cc = &cell->common_channels;
+  nfapi_nr_dl_tti_request_body_t *dl_req = &DL_req->dl_tti_request_body;
+  // Each PRS resource has its own spatial transmission filter (TS 38.214 §5.1.6.5)
+  // Each PRS resource k is transmitted on the beam of the k-th transmitted SSB
+  for (int k = 0; k < prs->num_prs_resources; k++) {
+    const nr_mac_prs_resource_t *res = &prs->resource[k];
+    const int first_occasion = (prs->offset + res->slot_offset) % prs->period;
+    for (int i = 0; i < prs->repetition; i++) {
+      if (!is_periodic_occasion(frame, slot, slots_frame, prs->period, first_occasion + i * prs->time_gap))
+        continue;
+      for (int j = 0; j < dl_req->nPDUs; j++)
+        AssertFatal(dl_req->dl_tti_pdu_list[j].PDUType != NFAPI_NR_DL_TTI_CSI_RS_PDU_TYPE,
+                    "%d.%d: PRS resource %d scheduled in a slot with CSI-RS, change the PRS configuration\n",
+                    frame,
+                    slot,
+                    k);
+      AssertFatal(cc->num_active_ssb > 0, "No SSB transmitted\n");
+      const int beam_index = get_beam_from_ssbidx(cell, cc->ssb_index[k % cc->num_active_ssb]);
+      NR_beam_alloc_t beam = beam_allocation_procedure(&cell->beam_info, frame, slot, beam_index, slots_frame);
+      if (beam.idx < 0) {
+        LOG_E(NR_MAC, "%d.%d: PRS resource %d not scheduled, no beam available\n", frame, slot, k);
+        continue;
+      }
+
+      const uint16_t slbitmap = SL_to_bitmap(res->first_symbol, res->num_symbols);
+      uint16_t *vrb_map = cell->common_channels.vrb_map[beam.idx];
+      int rb_start, rb_size;
+      if (!get_rb_alloc(prs->num_rb, prs->num_rb, prs->start_rb, prs->num_rb, vrb_map, slbitmap, &rb_start, &rb_size)) {
+        LOG_E(NR_MAC, "%d.%d: PRS resource %d not scheduled, RBs and symbols already in use\n", frame, slot, k);
+        reset_beam_status(&cell->beam_info, frame, slot, beam_index, slots_frame, beam.new_beam);
+        continue;
+      }
+      AssertFatal(dl_req->nPDUs < NFAPI_NR_MAX_DL_TTI_PDUS, "no space in DL_TTI.request for PRS resource %d\n", k);
+      nfapi_nr_dl_tti_request_pdu_t *pdu = &dl_req->dl_tti_pdu_list[dl_req->nPDUs++];
+      memset(pdu, 0, sizeof(*pdu));
+      pdu->PDUType = NFAPI_NR_DL_TTI_PRS_PDU_TYPE;
+      pdu->PDUSize = 2 + sizeof(nfapi_nr_dl_tti_prs_pdu_rel16_t);
+      nfapi_nr_dl_tti_prs_pdu_rel16_t *prs_pdu = &pdu->prs_pdu.prs_pdu_rel16;
+      *prs_pdu = (nfapi_nr_dl_tti_prs_pdu_rel16_t){.pduIndex = k,
+                                                   .subcarrierSpacing = carrier->subcarrierSpacing,
+                                                   .cyclicPrefix = prs->cp_type,
+                                                   .nIdPrs = res->sequence_id,
+                                                   .combSize = prs->comb_size,
+                                                   .combOffset = res->comb_offset,
+                                                   .numSymbols = res->num_symbols,
+                                                   .firstSymbol = res->first_symbol,
+                                                   .numRbs = prs->num_rb,
+                                                   .startRb = prs->start_rb,
+                                                   .symbolPuncturingBitmap = 0x3FFF,
+                                                   .spatialStreamIndexPresent = 1,
+                                                   .spatialStreamIndex = cell->radio_config.spatial_stream_index[beam.idx]};
+      const uint16_t alloc_beam_idx = get_allocated_beam(&cell->beam_info, frame, slot, slots_frame, beam.idx);
+      nfapi_nr_tx_precoding_and_beamforming_t *pb = &prs_pdu->precodingAndBeamforming;
+      pb->num_prgs = 1;
+      pb->prg_size = prs->num_rb;
+      pb->dig_bf_interfaces = 1;
+      pb->prgs_list[0].pm_idx = 0;
+      pb->prgs_list[0].dig_bf_interface_list[0].beam_idx = convert_to_fapi_beam(alloc_beam_idx, &cell->beam_info);
+
+      for (int rb = prs->start_rb; rb < prs->start_rb + prs->num_rb; rb++)
+        vrb_map[rb] |= slbitmap;
+    }
+  }
+}
+
 void nr_csirs_scheduling(gNB_MAC_INST *gNB_mac, nr_cell_sched_t *cell, frame_t frame, slot_t slot, nfapi_nr_dl_tti_request_t *DL_req)
 {
   NR_UEs_t *UE_info = &gNB_mac->UE_info;
