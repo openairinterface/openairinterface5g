@@ -28,7 +28,7 @@ void *get_softmodem_params(void)
 /* @brief initialize GTP interface for IP:port */
 static instance_t init_gtp(const char *ip, uint16_t port)
 {
-  openAddr_t iface = {0};
+  openAddr_t iface = {};
   DevAssert(strlen(ip) <= sizeof(iface.originHost));
   strcpy(iface.originHost, ip);
   snprintf(iface.originService, sizeof(iface.originService), "%d", port);
@@ -39,7 +39,7 @@ static instance_t init_gtp(const char *ip, uint16_t port)
 static in_addr_t get_addr(int ai_family, const char *ip)
 {
   AssertFatal(ai_family == AF_INET, "only IPv4 supported\n");
-  in_addr_t addr = {0};
+  in_addr_t addr = {};
   inet_pton(ai_family, ip, &addr);
   return addr;
 }
@@ -606,9 +606,9 @@ static size_t build_error_indication(uint8_t *buf, size_t buf_cap, const gtpv1u_
 
 TEST(gtp, error_indication_decode)
 {
-  uint8_t buf[48] = {0};
-  gtpv1u_error_indication_t indication = {0};
-  gtpv1u_error_indication_t in = {0};
+  uint8_t buf[48] = {};
+  gtpv1u_error_indication_t indication = {};
+  gtpv1u_error_indication_t in = {};
   size_t len = 0;
 
   in.gtpu_peer_address = get_tl_addr(AF_INET, "192.168.1.1");
@@ -698,14 +698,14 @@ TEST(gtp, error_indication_decode)
 
 TEST(gtp, error_indication_encode)
 {
-  uint8_t ie[32] = {0};
+  uint8_t ie[32] = {};
   const gtpv1u_error_indication_t in = {.teid_i = 0x12345678, .gtpu_peer_address = get_tl_addr(AF_INET, "10.0.0.1")};
 
   const int encoded = gtpv1u_encode_error_indication(&in, ie, sizeof ie);
   ASSERT_EQ(encoded, 1 + GTPU_TEID_I_VALUE_OCTETS + 1 + 2 + GTPU_PEER_ADDRESS_IPV4_OCTETS);
   EXPECT_EQ(gtpv1u_encode_error_indication(&in, ie, 4), GTPNOK);
 
-  uint8_t buf[48] = {0};
+  uint8_t buf[48] = {};
   const size_t ie_len = 12; /* TEID-I (TV IE) + GTP-U Peer Address (TLV) */
   const size_t body_len = 4U + ie_len; /* optional 4-octet header block (S=1) + IEs */
   const size_t len = 8U + body_len; /* mandatory 8-octet header + body */
@@ -720,13 +720,13 @@ TEST(gtp, error_indication_encode)
   p += 4;
   memcpy(p, ie, ie_len); /* TEID-I (TV IE) + GTP-U Peer Address (TLV) */
 
-  gtpv1u_error_indication_t indication = {0};
+  gtpv1u_error_indication_t indication = {};
   EXPECT_EQ(gtpv1u_decode_error_indication(buf, len, &indication), 0);
   EXPECT_EQ(indication.teid_i, in.teid_i);
   EXPECT_EQ(indication.gtpu_peer_address.length, in.gtpu_peer_address.length);
   EXPECT_EQ(memcmp(indication.gtpu_peer_address.buffer, in.gtpu_peer_address.buffer, in.gtpu_peer_address.length / 8), 0);
 
-  uint8_t ie_rt[32] = {0};
+  uint8_t ie_rt[32] = {};
   const int encoded_rt = gtpv1u_encode_error_indication(&indication, ie_rt, sizeof ie_rt);
   ASSERT_EQ(encoded_rt, encoded);
   EXPECT_EQ(memcmp(ie, ie_rt, encoded), 0);
