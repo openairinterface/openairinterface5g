@@ -221,14 +221,14 @@ TEST_P(RFSimulatorAntennaTest, DataFlowsBothWaysAfterConnect)
   const int settle_reads = 6;
   const int verify_reads = 6;
 
-  openair0_device_t server_device = {0};
-  openair0_config_t server_config = {0};
+  openair0_device_t server_device = {};
+  openair0_config_t server_config = {};
   configmodule_interface_t *server_cfg =
       StartDevice(server_device, server_config, "test_rfsimulator_antenna", "server", port, param.server_tx, param.server_rx);
   ASSERT_EQ(server_device.trx_start_func(&server_device), 0);
 
-  openair0_device_t client_device = {0};
-  openair0_config_t client_config = {0};
+  openair0_device_t client_device = {};
+  openair0_config_t client_config = {};
   configmodule_interface_t *client_cfg =
       StartDevice(client_device, client_config, "test_rfsimulator_antenna", "127.0.0.1", port, param.client_tx, param.client_rx);
 
@@ -402,8 +402,8 @@ TEST(RFSimulatorBeamTest, GainMatrixAndScheduledSwitchApplyAtExactSample)
   const std::vector<float> gain_diag_db = {0.0f, -6.0f, -20.0f};
   const std::vector<std::string> beam_args = {"--rfsimulator.enable_beams", "1", "--rfsimulator.beam_gains", "0,-6,-20"};
 
-  openair0_device_t server_device = {0};
-  openair0_config_t server_config = {0};
+  openair0_device_t server_device = {};
+  openair0_config_t server_config = {};
   configmodule_interface_t *server_cfg =
       StartDevice(server_device, server_config, "test_rfsimulator_beam", "server", port, 1, 1, beam_args);
   ASSERT_EQ(server_device.trx_start_func(&server_device), 0);
@@ -412,8 +412,8 @@ TEST(RFSimulatorBeamTest, GainMatrixAndScheduledSwitchApplyAtExactSample)
   // The client (UE) deliberately gets no beam_args: it has no beam of its own, and turning on
   // enable_beams there would scale every DL sample a second time using its own (permanently 0)
   // beam id -- see the README's "Do not set enable_beams/beam_gains on the UE" note.
-  openair0_device_t client_device = {0};
-  openair0_config_t client_config = {0};
+  openair0_device_t client_device = {};
+  openair0_config_t client_config = {};
   configmodule_interface_t *client_cfg =
       StartDevice(client_device, client_config, "test_rfsimulator_beam", "127.0.0.1", port, 1, 1);
 

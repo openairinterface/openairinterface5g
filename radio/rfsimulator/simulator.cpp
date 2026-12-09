@@ -329,7 +329,7 @@ static buffer_t *allocCirBuf(rfsimulator_state_t *bridge, int sock)
     LOG_E(HW, "setsockopt(SO_SNDBUF) failed\n");
     return NULL;
   }
-  struct epoll_event ev = {0};
+  struct epoll_event ev = {};
   ev.events = EPOLLIN | EPOLLRDHUP;
   ev.data.ptr = ptr;
   if (epoll_ctl(bridge->epollfd, EPOLL_CTL_ADD, sock, &ev) != 0) {
@@ -811,7 +811,7 @@ static int startServer(openair0_device_t *device)
     LOG_E(HW, "listen() failed, errno(%d)\n", errno);
     return -1;
   }
-  struct epoll_event ev = {0};
+  struct epoll_event ev = {};
   ev.events = EPOLLIN;
   ev.data.ptr = NULL;
   if (epoll_ctl(t->epollfd, EPOLL_CTL_ADD, t->listen_sock, &ev) != 0) {
@@ -993,7 +993,7 @@ static int rfsimulator_write(openair0_device_t *device,
 
 static bool add_client(rfsimulator_state_t *t)
 {
-  struct sockaddr_storage sa = {0};
+  struct sockaddr_storage sa = {};
   socklen_t socklen = sizeof(sa);
   int conn_sock = accept(t->listen_sock, (struct sockaddr *)&sa, &socklen);
   if (conn_sock == -1) {

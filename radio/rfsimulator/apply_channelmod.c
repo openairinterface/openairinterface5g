@@ -241,7 +241,7 @@ void rxAddInput(c16_t **input_sig, cf_t *after_channel_sig, int rxAnt, channel_d
 
   for (int i = 0; i < nbSamples; i++) {
     cf_t *out_ptr = after_channel_sig + i;
-    struct complexd rx_tmp = {0};
+    struct complexd rx_tmp = {};
 
     for (int txAnt = 0; txAnt < nbTx; txAnt++) {
       const struct complexd *channelModel = ch[txAnt][rxAnt];
