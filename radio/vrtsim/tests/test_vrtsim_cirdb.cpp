@@ -93,10 +93,10 @@ struct CIRDBAntParams {
 
 class VRTSTapsCIRDBTest : public ::testing::TestWithParam<CIRDBAntParams> {
  protected:
-  openair0_device_t server_device = {0};
-  openair0_device_t client_device = {0};
-  openair0_config_t server_config = {0};
-  openair0_config_t client_config = {0};
+  openair0_device_t server_device = {};
+  openair0_device_t client_device = {};
+  openair0_config_t server_config = {};
+  openair0_config_t client_config = {};
   fs::path tmp_dir;
   std::string shm_name;
   configmodule_interface_t *cfg1 = nullptr;
@@ -127,8 +127,8 @@ class VRTSTapsCIRDBTest : public ::testing::TestWithParam<CIRDBAntParams> {
     if (cfg2)
       end_configmodule(cfg2);
     fs::remove_all(tmp_dir);
-    server_device = {0};
-    client_device = {0};
+    server_device = {};
+    client_device = {};
     cfg1 = nullptr;
     cfg2 = nullptr;
     uniqCfg = nullptr;
@@ -313,9 +313,9 @@ class VRTSIMCIRDBMultiUETest : public ::testing::TestWithParam<CIRDBMultiUEParam
  protected:
   configmodule_interface_t *cfg_server = nullptr;
   std::vector<configmodule_interface_t *> cfg_clients;
-  openair0_device_t server_device = {0};
+  openair0_device_t server_device = {};
   std::vector<openair0_device_t> client_devices;
-  openair0_config_t server_config = {0};
+  openair0_config_t server_config = {};
   std::vector<openair0_config_t> client_configs;
   fs::path tmp_dir;
   std::string shm_name;
@@ -371,7 +371,7 @@ class VRTSIMCIRDBMultiUETest : public ::testing::TestWithParam<CIRDBMultiUEParam
     client_configs.clear();
     cfg_clients.clear();
     cfg_server = nullptr;
-    server_device = {0};
+    server_device = {};
     uniqCfg = nullptr;
   }
 };
