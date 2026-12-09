@@ -77,13 +77,13 @@ static int misaligned_input_errors(void)
 
 bool error(c16_t v16, cd_t vd, double percent)
 {
-  cd_t err = {abs(v16.r - vd.r), abs(v16.i - vd.i)};
+  cd_t err = {fabs(v16.r - vd.r), fabs(v16.i - vd.i)};
   if (err.r < 10 && err.i < 10)
     return false; // ignore quantization noise
-  int denomr = min(abs(v16.r), abs(vd.r));
+  double denomr = min(abs(v16.r), fabs(vd.r));
   if (denomr && err.r / denomr > percent / 100)
     return true;
-  int denomi = min(abs(v16.i), abs(vd.i));
+  double denomi = min(abs(v16.i), fabs(vd.i));
   if (denomi && err.i / denomi > percent / 100)
     return true;
   return false;
