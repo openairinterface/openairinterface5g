@@ -70,17 +70,17 @@ TEST(test_pcmax, test_pucch_max_power)
 
 TEST(test_pucch_power_state, test_accumulated_delta_pucch)
 {
-  NR_UE_MAC_INST_t mac = {0};
+  NR_UE_MAC_INST_t mac = {};
   mac.p_Max = 23;
-  NR_UE_UL_BWP_t current_UL_BWP = {0};
+  NR_UE_UL_BWP_t current_UL_BWP = {};
   current_UL_BWP.scs = 1;
   current_UL_BWP.BWPSize = 106;
-  NR_PUCCH_ConfigCommon_t pucch_ConfigCommon = {0};
+  NR_PUCCH_ConfigCommon_t pucch_ConfigCommon = {};
   mac.current_UL_BWP = &current_UL_BWP;
   mac.current_UL_BWP->pucch_ConfigCommon = &pucch_ConfigCommon;
   mac.nr_band = 20;
-  NR_PUCCH_Config_t pucch_Config = {0};
-  struct NR_PUCCH_PowerControl power_config = {0};
+  NR_PUCCH_Config_t pucch_Config = {};
+  struct NR_PUCCH_PowerControl power_config = {};
   pucch_Config.pucch_PowerControl = &power_config;
   mac.G_b_f_c = 0;
   mac.pucch_power_control_initialized = true;
@@ -178,17 +178,17 @@ TEST(pc_min, check_all_bw_indexes)
 
 TEST(pusch_power_control, pusch_power_control_msg3)
 {
-  NR_UE_MAC_INST_t mac = {0};
+  NR_UE_MAC_INST_t mac = {};
   mac.p_Max = 23;
-  NR_UE_UL_BWP_t current_UL_BWP = {0};
+  NR_UE_UL_BWP_t current_UL_BWP = {};
   current_UL_BWP.scs = 1;
   current_UL_BWP.BWPSize = 106;
   current_UL_BWP.channel_bandwidth = 40;
   mac.current_UL_BWP = &current_UL_BWP;
   mac.nr_band = 78;
-  NR_PUSCH_Config_t pusch_Config = {0};
+  NR_PUSCH_Config_t pusch_Config = {};
   current_UL_BWP.pusch_Config = &pusch_Config;
-  NR_PUSCH_PowerControl pusch_PowerControl = {0};
+  NR_PUSCH_PowerControl pusch_PowerControl = {};
   pusch_Config.pusch_PowerControl = &pusch_PowerControl;
   pusch_PowerControl.tpc_Accumulation = (long*)1;
   mac.pusch_power_control_initialized = true;
@@ -276,14 +276,14 @@ TEST(pusch_power_control, pusch_power_control_msg3)
 
 TEST(pusch_power_control, pusch_power_data)
 {
-  NR_UE_MAC_INST_t mac = {0};
+  NR_UE_MAC_INST_t mac = {};
   mac.p_Max = 23;
-  NR_UE_UL_BWP_t current_UL_BWP = {0};
+  NR_UE_UL_BWP_t current_UL_BWP = {};
   current_UL_BWP.scs = 1;
   current_UL_BWP.BWPSize = 106;
   current_UL_BWP.channel_bandwidth = 40;
   mac.current_UL_BWP = &current_UL_BWP;
-  NR_RACH_ConfigCommon_t nr_rach_ConfigCommon = {0};
+  NR_RACH_ConfigCommon_t nr_rach_ConfigCommon = {};
   current_UL_BWP.rach_ConfigCommon = &nr_rach_ConfigCommon;
   mac.nr_band = 78;
   mac.frame_structure.frame_type = TDD;
@@ -300,9 +300,9 @@ TEST(pusch_power_control, pusch_power_data)
   uint32_t sum_bits_in_codeblocks = 192;
   int delta_pusch = 4;
   bool transform_precoding = false;
-  NR_PUSCH_Config_t pusch_Config = {0};
+  NR_PUSCH_Config_t pusch_Config = {};
   current_UL_BWP.pusch_Config = &pusch_Config;
-  NR_PUSCH_PowerControl pusch_PowerControl = {0};
+  NR_PUSCH_PowerControl pusch_PowerControl = {};
   pusch_Config.pusch_PowerControl = &pusch_PowerControl;
   pusch_PowerControl.tpc_Accumulation = (long*)1;
   long p0_NominalWithGrant = 0;
@@ -358,17 +358,17 @@ TEST(pusch_power_control, pusch_power_data)
 
 TEST(pusch_power_control, pusch_power_control_state_initialization)
 {
-  NR_UE_MAC_INST_t mac = {0};
+  NR_UE_MAC_INST_t mac = {};
   mac.p_Max = 23;
-  NR_UE_UL_BWP_t current_UL_BWP = {0};
+  NR_UE_UL_BWP_t current_UL_BWP = {};
   current_UL_BWP.scs = 1;
   current_UL_BWP.BWPSize = 106;
   current_UL_BWP.channel_bandwidth = 40;
   mac.current_UL_BWP = &current_UL_BWP;
   mac.nr_band = 78;
-  NR_PUSCH_Config_t pusch_Config = {0};
+  NR_PUSCH_Config_t pusch_Config = {};
   current_UL_BWP.pusch_Config = &pusch_Config;
-  NR_PUSCH_PowerControl pusch_PowerControl = {0};
+  NR_PUSCH_PowerControl pusch_PowerControl = {};
   pusch_Config.pusch_PowerControl = &pusch_PowerControl;
   mac.pusch_power_control_initialized = false;
 
@@ -405,14 +405,14 @@ TEST(pusch_power_control, pusch_power_control_state_initialization)
 
 TEST(pusch_power_control, pusch_power_control_state)
 {
-  NR_UE_MAC_INST_t mac = {0};
+  NR_UE_MAC_INST_t mac = {};
   mac.p_Max = 23;
-  NR_UE_UL_BWP_t current_UL_BWP = {0};
+  NR_UE_UL_BWP_t current_UL_BWP = {};
   current_UL_BWP.scs = 1;
   current_UL_BWP.BWPSize = 106;
   current_UL_BWP.channel_bandwidth = 40;
   mac.current_UL_BWP = &current_UL_BWP;
-  NR_RACH_ConfigCommon_t nr_rach_ConfigCommon = {0};
+  NR_RACH_ConfigCommon_t nr_rach_ConfigCommon = {};
   current_UL_BWP.rach_ConfigCommon = &nr_rach_ConfigCommon;
   mac.nr_band = 78;
   mac.f_b_f_c = 0;
@@ -430,9 +430,9 @@ TEST(pusch_power_control, pusch_power_control_state)
   uint32_t sum_bits_in_codeblocks = 192;
   int delta_pusch = 1;
   bool transform_precoding = false;
-  NR_PUSCH_Config_t pusch_Config = {0};
+  NR_PUSCH_Config_t pusch_Config = {};
   current_UL_BWP.pusch_Config = &pusch_Config;
-  NR_PUSCH_PowerControl pusch_PowerControl = {0};
+  NR_PUSCH_PowerControl pusch_PowerControl = {};
   pusch_Config.pusch_PowerControl = &pusch_PowerControl;
   long p0_NominalWithGrant = 0;
   current_UL_BWP.p0_NominalWithGrant = &p0_NominalWithGrant;
@@ -508,13 +508,13 @@ TEST(pusch_power_control, pusch_power_control_state)
 
 TEST(pusch_power_control, pusch_power_100_rb)
 {
-  NR_UE_MAC_INST_t mac = {0};
+  NR_UE_MAC_INST_t mac = {};
   mac.p_Max = 23;
-  NR_UE_UL_BWP_t current_UL_BWP = {0};
+  NR_UE_UL_BWP_t current_UL_BWP = {};
   current_UL_BWP.scs = 1;
   current_UL_BWP.BWPSize = 106;
   mac.current_UL_BWP = &current_UL_BWP;
-  NR_RACH_ConfigCommon_t nr_rach_ConfigCommon = {0};
+  NR_RACH_ConfigCommon_t nr_rach_ConfigCommon = {};
   current_UL_BWP.rach_ConfigCommon = &nr_rach_ConfigCommon;
   mac.nr_band = 78;
   mac.f_b_f_c = 0;
@@ -532,9 +532,9 @@ TEST(pusch_power_control, pusch_power_100_rb)
   uint32_t sum_bits_in_codeblocks = 192;
   int delta_pusch = 1;
   bool transform_precoding = false;
-  NR_PUSCH_Config_t pusch_Config = {0};
+  NR_PUSCH_Config_t pusch_Config = {};
   current_UL_BWP.pusch_Config = &pusch_Config;
-  NR_PUSCH_PowerControl pusch_PowerControl = {0};
+  NR_PUSCH_PowerControl pusch_PowerControl = {};
   pusch_Config.pusch_PowerControl = &pusch_PowerControl;
   long p0_NominalWithGrant = 0;
   current_UL_BWP.p0_NominalWithGrant = &p0_NominalWithGrant;
@@ -585,14 +585,14 @@ TEST(test_pcmax, test_non_obvious_bwp_size)
 
 TEST(test_srs_power, use_pusch_power_adjustment_state)
 {
-  NR_UE_MAC_INST_t mac = {0};
+  NR_UE_MAC_INST_t mac = {};
   mac.p_Max = 23;
-  NR_UE_UL_BWP_t current_UL_BWP = {0};
+  NR_UE_UL_BWP_t current_UL_BWP = {};
   current_UL_BWP.scs = 1;
   current_UL_BWP.BWPSize = 106;
   mac.current_UL_BWP = &current_UL_BWP;
-  NR_SRS_Resource_t srs_resource = {0};
-  NR_SRS_ResourceSet_t srs_resource_set = {0};
+  NR_SRS_Resource_t srs_resource = {};
+  NR_SRS_ResourceSet_t srs_resource_set = {};
   bool is_configured_for_pusch_on_current_bwp = true;
   int delta_srs = 0;
   srs_resource_set.srs_PowerControlAdjustmentStates = NULL;
@@ -613,14 +613,14 @@ TEST(test_srs_power, use_pusch_power_adjustment_state)
 
 TEST(test_srs_power, no_support_for_two_pusch_power_adjustment_states)
 {
-  NR_UE_MAC_INST_t mac = {0};
+  NR_UE_MAC_INST_t mac = {};
   mac.p_Max = 23;
-  NR_UE_UL_BWP_t current_UL_BWP = {0};
+  NR_UE_UL_BWP_t current_UL_BWP = {};
   current_UL_BWP.scs = 1;
   current_UL_BWP.BWPSize = 106;
   mac.current_UL_BWP = &current_UL_BWP;
-  NR_SRS_Resource_t srs_resource = {0};
-  NR_SRS_ResourceSet_t srs_resource_set = {0};
+  NR_SRS_Resource_t srs_resource = {};
+  NR_SRS_ResourceSet_t srs_resource_set = {};
   long p0 = 0;
   srs_resource_set.p0 = &p0;
   bool is_configured_for_pusch_on_current_bwp = true;
@@ -637,14 +637,14 @@ TEST(test_srs_power, no_support_for_two_pusch_power_adjustment_states)
 
 TEST(test_srs_power, no_tpc_accumulation)
 {
-  NR_UE_MAC_INST_t mac = {0};
+  NR_UE_MAC_INST_t mac = {};
   mac.p_Max = 23;
-  NR_UE_UL_BWP_t current_UL_BWP = {0};
+  NR_UE_UL_BWP_t current_UL_BWP = {};
   current_UL_BWP.scs = 1;
   current_UL_BWP.BWPSize = 106;
   mac.current_UL_BWP = &current_UL_BWP;
-  NR_SRS_Resource_t srs_resource = {0};
-  NR_SRS_ResourceSet_t srs_resource_set = {0};
+  NR_SRS_Resource_t srs_resource = {};
+  NR_SRS_ResourceSet_t srs_resource_set = {};
   long p0 = 0;
   srs_resource_set.p0 = &p0;
   bool is_configured_for_pusch_on_current_bwp = true;
@@ -655,7 +655,7 @@ TEST(test_srs_power, no_tpc_accumulation)
   mac.f_b_f_c = 0;
   mac.pusch_power_control_initialized = true;
 
-  NR_SRS_Config_t srs_Config = {0};
+  NR_SRS_Config_t srs_Config = {};
   long tpc_Accumulation = 0;
   srs_Config.tpc_Accumulation = &tpc_Accumulation;
   current_UL_BWP.srs_Config = &srs_Config;
@@ -671,14 +671,14 @@ TEST(test_srs_power, no_tpc_accumulation)
 
 TEST(test_srs_power, tpc_accumulation)
 {
-  NR_UE_MAC_INST_t mac = {0};
+  NR_UE_MAC_INST_t mac = {};
   mac.p_Max = 23;
-  NR_UE_UL_BWP_t current_UL_BWP = {0};
+  NR_UE_UL_BWP_t current_UL_BWP = {};
   current_UL_BWP.scs = 1;
   current_UL_BWP.BWPSize = 106;
   mac.current_UL_BWP = &current_UL_BWP;
-  NR_SRS_Resource_t srs_resource = {0};
-  NR_SRS_ResourceSet_t srs_resource_set = {0};
+  NR_SRS_Resource_t srs_resource = {};
+  NR_SRS_ResourceSet_t srs_resource_set = {};
   long p0 = 0;
   srs_resource_set.p0 = &p0;
   bool is_configured_for_pusch_on_current_bwp = true;
@@ -690,7 +690,7 @@ TEST(test_srs_power, tpc_accumulation)
   mac.pusch_power_control_initialized = true;
   current_UL_BWP.srs_power_control_initialized = true;
 
-  NR_SRS_Config_t srs_Config = {0};
+  NR_SRS_Config_t srs_Config = {};
   current_UL_BWP.srs_Config = &srs_Config;
 
   int tx_power = get_srs_tx_power_ue(&mac, &srs_resource, &srs_resource_set, delta_srs, is_configured_for_pusch_on_current_bwp);
