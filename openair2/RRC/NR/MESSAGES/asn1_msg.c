@@ -519,8 +519,8 @@ static NR_RRCReconfiguration_IEs_t *build_RRCReconfiguration_IEs(const nr_rrc_re
   NR_RRCReconfiguration_IEs_t *ie = calloc_or_fail(1, sizeof(*ie));
 
   // radioBearerConfig
-  if ((params->srb_config_list && params->srb_config_list->list.size)
-      || (params->drb_config_list && params->drb_config_list->list.size)) {
+  if ((params->srb_config_list && params->srb_config_list->list.count)
+      || (params->drb_config_list && params->drb_config_list->list.count) || params->n_drb_rel) {
     ie->radioBearerConfig = calloc_or_fail(1, sizeof(*ie->radioBearerConfig));
     struct NR_RadioBearerConfig *cfg = ie->radioBearerConfig;
     cfg->srb_ToAddModList = params->srb_config_list;
