@@ -27,10 +27,10 @@ class ZMQTest : public ::testing::Test {
  protected:
   configmodule_interface_t *cfg1 = nullptr;
   configmodule_interface_t *cfg2 = nullptr;
-  openair0_device_t device1 = {0};
-  openair0_device_t device2 = {0};
-  openair0_config_t config1 = {0};
-  openair0_config_t config2 = {0};
+  openair0_device_t device1 = {};
+  openair0_device_t device2 = {};
+  openair0_config_t config1 = {};
+  openair0_config_t config2 = {};
   char *argv[4];
 
   void SetUp() override
