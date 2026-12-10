@@ -448,30 +448,6 @@ tbl96_u8(uint8x16_t b0, uint8x16_t b1, uint8x16_t b2, uint8x16_t b3, uint8x16_t 
   uint8x16_t sel = vcgeq_u8(idx, vdupq_n_u8(64)); // 0xFF where idx>=64
   return vbslq_u8(sel, r1, r0);
 }
-
-static inline uint8x16_t tbl128_u8(uint8x16_t b0,
-                                   uint8x16_t b1,
-                                   uint8x16_t b2,
-                                   uint8x16_t b3,
-                                   uint8x16_t b4,
-                                   uint8x16_t b5,
-                                   uint8x16_t b6,
-                                   uint8x16_t b7,
-                                   uint8x16_t idx /* 0..127 */)
-{
-  // Table low: bytes 0..63
-  uint8x16x4_t T0 = {{b0, b1, b2, b3}};
-  uint8x16_t r0 = vqtbl4q_u8(T0, idx);
-
-  // Table high: bytes 64..127, mapped to 0..63 by subtracting 64
-  uint8x16x4_t T1 = {{b4, b5, b6, b7}};
-  uint8x16_t idx1 = vsubq_u8(idx, vdupq_n_u8(64));
-  uint8x16_t r1 = vqtbl4q_u8(T1, idx1);
-
-  // Select high where idx >= 64 else low
-  uint8x16_t sel = vcgeq_u8(idx, vdupq_n_u8(64));
-  return vbslq_u8(sel, r1, r0);
-}
 #elif defined(__AVX512BW__)
 
 static inline __m512i idx_stride_u16(int ways, int k)
@@ -831,50 +807,7 @@ void nr_deinterleaving_ldpc(uint32_t E, uint8_t Qm, int16_t *e, int16_t *f)
       int16_t *e6 = e5 + EQm;
       int16_t *e7 = e6 + EQm;
       int i = 0;
-#if 0 // defined(__aarch64__)
-      //  SIMDE version below is more efficient than tbl128
-      //  For 8 groups: byte indices for stream k are 2*(k + 8*n) for n=0..7.
-	  // That is: 2k + 16n (and +1 for the high byte of the u16).
-      const uint8x16_t idx0 = {  0,  1, 16, 17, 32, 33, 48, 49, 64, 65, 80, 81, 96, 97,112,113 };
-      const uint8x16_t idx1 = {  2,  3, 18, 19, 34, 35, 50, 51, 66, 67, 82, 83, 98, 99,114,115 };
-      const uint8x16_t idx2 = {  4,  5, 20, 21, 36, 37, 52, 53, 68, 69, 84, 85,100,101,116,117 };
-      const uint8x16_t idx3 = {  6,  7, 22, 23, 38, 39, 54, 55, 70, 71, 86, 87,102,103,118,119 };
-      const uint8x16_t idx4 = {  8,  9, 24, 25, 40, 41, 56, 57, 72, 73, 88, 89,104,105,120,121 };
-      const uint8x16_t idx5 = { 10, 11, 26, 27, 42, 43, 58, 59, 74, 75, 90, 91,106,107,122,123 };
-      const uint8x16_t idx6 = { 12, 13, 28, 29, 44, 45, 60, 61, 76, 77, 92, 93,108,109,124,125 };
-      const uint8x16_t idx7 = { 14, 15, 30, 31, 46, 47, 62, 63, 78, 79, 94, 95,110,111,126,127 };
-
-      for (; i + 8 <= EQm; i += 8) {
-        // Load 128 bytes = 64 u16 = 8 groups (aligned-friendly, but vld1q_u8 is fine either way)
-        uint8x16_t b0 = vld1q_u8((const uint8_t*)(f +  0)); // bytes  0..15
-        uint8x16_t b1 = vld1q_u8((const uint8_t*)(f +  8)); // bytes 16..31
-        uint8x16_t b2 = vld1q_u8((const uint8_t*)(f + 16)); // bytes 32..47
-        uint8x16_t b3 = vld1q_u8((const uint8_t*)(f + 24)); // bytes 48..63
-        uint8x16_t b4 = vld1q_u8((const uint8_t*)(f + 32)); // bytes 64..79
-        uint8x16_t b5 = vld1q_u8((const uint8_t*)(f + 40)); // bytes 80..95
-        uint8x16_t b6 = vld1q_u8((const uint8_t*)(f + 48)); // bytes 96..111
-        uint8x16_t b7 = vld1q_u8((const uint8_t*)(f + 56)); // bytes 112..127
-        f += 64; // consumed 64 u16
-	       
-        uint8x16_t o0b = tbl128_u8(b0,b1,b2,b3,b4,b5,b6,b7, idx0);
-        uint8x16_t o1b = tbl128_u8(b0,b1,b2,b3,b4,b5,b6,b7, idx1);
-        uint8x16_t o2b = tbl128_u8(b0,b1,b2,b3,b4,b5,b6,b7, idx2);
-        uint8x16_t o3b = tbl128_u8(b0,b1,b2,b3,b4,b5,b6,b7, idx3);
-        uint8x16_t o4b = tbl128_u8(b0,b1,b2,b3,b4,b5,b6,b7, idx4);
-        uint8x16_t o5b = tbl128_u8(b0,b1,b2,b3,b4,b5,b6,b7, idx5);
-        uint8x16_t o6b = tbl128_u8(b0,b1,b2,b3,b4,b5,b6,b7, idx6);
-        uint8x16_t o7b = tbl128_u8(b0,b1,b2,b3,b4,b5,b6,b7, idx7);
-
-        vst1q_s16(e, vreinterpretq_s16_u8(o0b)); e += 8;
-        vst1q_s16(e1, vreinterpretq_s16_u8(o1b)); e1 += 8;
-        vst1q_s16(e2, vreinterpretq_s16_u8(o2b)); e2 += 8;
-        vst1q_s16(e3, vreinterpretq_s16_u8(o3b)); e3 += 8;
-        vst1q_s16(e4, vreinterpretq_s16_u8(o4b)); e4 += 8;
-        vst1q_s16(e5, vreinterpretq_s16_u8(o5b)); e5 += 8;
-        vst1q_s16(e6, vreinterpretq_s16_u8(o6b)); e6 += 8;
-        vst1q_s16(e7, vreinterpretq_s16_u8(o7b)); e7 += 8;	
-      }
-#elif defined(__AVX512BW__)
+#if defined(__AVX512BW__)
 
       // Precompute indices for each stream k=0..7
       const __m512i idx0 = idx_stride_u16(8, 0);
