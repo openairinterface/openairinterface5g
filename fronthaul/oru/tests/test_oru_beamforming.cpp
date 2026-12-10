@@ -109,7 +109,7 @@ TEST(oru_beamforming, passthrough_multi_stream_placement)
 // vectors, with rotation folded into each weight.
 TEST(oru_beamforming, codebook_single_stream_two_antennas)
 {
-  oru_codebook_t cb = {0};
+  oru_codebook_t cb = {};
   cb.nb_fh_streams = 1;
   cb.nb_beams = 1;
   cb.w[0][0][0] = (c16_t){.r = 20000, .i = 5000};
@@ -145,7 +145,7 @@ TEST(oru_beamforming, codebook_single_stream_two_antennas)
 // Sub-band beam switching: one stream, two PRB ranges, two beams - each range keeps its own weight.
 TEST(oru_beamforming, codebook_sub_band_beam_switch)
 {
-  oru_codebook_t cb = {0};
+  oru_codebook_t cb = {};
   cb.nb_fh_streams = 1;
   cb.nb_beams = 2;
   cb.w[0][0][0] = (c16_t){.r = 30000, .i = 0};
@@ -185,7 +185,7 @@ TEST(oru_beamforming, codebook_sub_band_beam_switch)
 // weighted contributions must accumulate (spatial combination), not overwrite each other.
 TEST(oru_beamforming, codebook_stream_accumulation)
 {
-  oru_codebook_t cb = {0};
+  oru_codebook_t cb = {};
   cb.nb_fh_streams = 2;
   cb.nb_beams = 1;
   cb.w[0][0][0] = (c16_t){.r = 15000, .i = 0};
@@ -220,7 +220,7 @@ TEST(oru_beamforming, codebook_stream_accumulation)
 // beam 0 rather than indexing out of bounds.
 TEST(oru_beamforming, codebook_out_of_range_fallbacks)
 {
-  oru_codebook_t cb = {0};
+  oru_codebook_t cb = {};
   cb.nb_fh_streams = 1;
   cb.nb_beams = 1;
   cb.w[0][0][0] = (c16_t){.r = 32767, .i = 0};
@@ -259,7 +259,7 @@ static c16_t conj16(c16_t w)
 // the DL codebook path. The inputs are FFT windows (what nr_symbol_fep_ul_shifted() produces per antenna).
 TEST(oru_beamforming, ul_combine_two_antennas)
 {
-  oru_codebook_t cb = {0};
+  oru_codebook_t cb = {};
   cb.nb_fh_streams = 1;
   cb.nb_beams = 1;
   cb.w[0][0][0] = (c16_t){.r = 20000, .i = 5000};
@@ -338,7 +338,7 @@ TEST(oru_beamforming, codebook_max_antennas_and_streams)
 // at the job level - one beam per C-plane section).
 TEST(oru_beamforming, ul_combine_two_beams)
 {
-  oru_codebook_t cb = {0};
+  oru_codebook_t cb = {};
   cb.nb_fh_streams = 1;
   cb.nb_beams = 2;
   cb.w[0][0][0] = (c16_t){.r = 32767, .i = 0};
@@ -367,7 +367,7 @@ TEST(oru_beamforming, ul_combine_two_beams)
 // out of range falls back to beam 0, mirroring the DL behavior.
 TEST(oru_beamforming, ul_combine_fallbacks)
 {
-  oru_codebook_t cb = {0};
+  oru_codebook_t cb = {};
   cb.nb_fh_streams = 1;
   cb.nb_beams = 2;
   cb.w[0][0][0] = (c16_t){.r = 32767, .i = 0};
@@ -397,7 +397,7 @@ TEST(oru_beamforming, ul_combine_fallbacks)
 TEST(oru_beamforming, ul_combine_steers_to_dl_beam_direction)
 {
   const int16_t a = 23170; // 1/sqrt(2): unit-norm 2-element beams
-  oru_codebook_t cb = {0};
+  oru_codebook_t cb = {};
   cb.nb_fh_streams = 1;
   cb.nb_beams = 2;
   cb.w[0][0][0] = (c16_t){.r = a, .i = 0};
@@ -427,7 +427,7 @@ TEST(oru_beamforming, ul_combine_steers_to_dl_beam_direction)
 // Only bins [k0, k0 + nk) are written: the caller combines just the PRBs a job sends.
 TEST(oru_beamforming, ul_combine_bin_range_only)
 {
-  oru_codebook_t cb = {0};
+  oru_codebook_t cb = {};
   cb.nb_fh_streams = 1;
   cb.nb_beams = 1;
   cb.w[0][0][0] = (c16_t){.r = 20000, .i = 5000};
@@ -454,7 +454,7 @@ TEST(oru_beamforming, ul_combine_bin_range_only)
 // ranges on either side of DC and straddling it, and a range clamped at the band edge.
 TEST(oru_beamforming, ul_combine_prbs_matches_full_window)
 {
-  oru_codebook_t cb = {0};
+  oru_codebook_t cb = {};
   cb.nb_fh_streams = 1;
   cb.nb_beams = 1;
   cb.w[0][0][0] = (c16_t){.r = 20000, .i = 5000};
