@@ -255,6 +255,18 @@ static const int SINRx10_MCS_mapping[4][29] = {
   },
 };
 
+static int get_snrx10_term_nl(int Nl)
+{
+  if (Nl == 2)
+    return 40;
+  else if (Nl == 3)
+    return 50;
+  else if (Nl == 4)
+    return 70;
+  else
+    return 0;
+}
+
 int get_mcs_from_SINRx10(int mcs_table, int SINRx10, int Nl)
 {
   AssertFatal(mcs_table == 0 || mcs_table == 1 || mcs_table == 3,
@@ -262,12 +274,7 @@ int get_mcs_from_SINRx10(int mcs_table, int SINRx10, int Nl)
               mcs_table,
               __func__);
 
-  int MIMO_SNRx10 = 0;
-  if (Nl == 2)
-    MIMO_SNRx10 = 40;
-  else if (Nl == 4)
-    MIMO_SNRx10 = 70;
-
+  int MIMO_SNRx10 = get_snrx10_term_nl(Nl);
   AssertFatal(SINRx10 < INT_MAX, "SINRx10 is impossible %d dB\n", SINRx10);
   for (int i = 28; i >= 0; i--) {
     if (SINRx10 - MIMO_SNRx10 >= SINRx10_MCS_mapping[mcs_table][i])
@@ -290,10 +297,7 @@ int get_snrx10_from_mcs(int mcs_table, int mcs, int Nl)
   if (snrx10 == INT_MAX) // reserved value
     snrx10 = SINRx10_MCS_mapping[mcs_table][mcs - 1];
   // if MCS X is used at Y layers, the SNR must be correspondingly better
-  if (Nl == 2)
-    snrx10 += 40;
-  else if (Nl == 4)
-    snrx10 += 70;
+  snrx10 += get_snrx10_term_nl(Nl);
   return snrx10;
 }
 
