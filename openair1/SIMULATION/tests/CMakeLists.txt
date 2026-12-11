@@ -222,6 +222,14 @@ add_physim_test(physim.5g.nr_pucchsim.test49 "Format 0 2-symbol non-hopping ACK 
   nr_pucchsim -R 106 -N 40 -i 2 -P 0 -b 2 -c -s 10 -S 10 -n 100)
 add_physim_test(physim.5g.nr_pucchsim.test50 "Format 0 2-symbol hopping"
   nr_pucchsim -R 106 -N 40 -i 2 -P 0 -b 2 -H -s 10 -S 10 -n 100)
+add_physim_test(physim.5g.nr_pucchsim.test51 "Format 3 3-bit number of symbols = 14, 1/106 PRB, 4RX" nr_pucchsim -R 106 -z4 -i 14 -P 3 -q1 -b 3 -B 3 -s-12 -n3000 -C)
+add_physim_test(physim.5g.nr_pucchsim.test52 "Format 3 7-bit number of symbols = 14, 1/106 PRB, 4RX" nr_pucchsim -R 106 -z4 -i 14 -P 3 -q1 -b 7 -B 3 -s-11 -n3000 -C)
+add_physim_test(physim.5g.nr_pucchsim.test53 "Format 3 11-bit number of symbols = 14, 1/106 PRB, 4RX" nr_pucchsim -R 106 -z4 -i 14 -P 3 -q1 -b 11 -B 3 -s-11 -n3000 -C)
+add_physim_test(physim.5g.nr_pucchsim.test54 "Format 3 3-bit number of symbols = 4, starting symbol = 0, no frequency hopping, 1/106 PRB, 4RX" nr_pucchsim -R 106 -z4 -i 4 -P 3 -q1 -b 3 -B 3 -I 0 -e -s-7 -n3000 -C)
+add_physim_test(physim.5g.nr_pucchsim.test55 "Format 3 3-bit number of symbols = 4, starting symbol = 4, no frequency hopping, 1/106 PRB, 4RX" nr_pucchsim -R 106 -z4 -i 4 -P 3 -q1 -b 3 -B 3 -I 4 -e -s-7 -n3000 -C)
+add_physim_test(physim.5g.nr_pucchsim.test56 "Format 3 3-bit number of symbols = 4, starting symbol = 8, no frequency hopping, 1/106 PRB, 4RX" nr_pucchsim -R 106 -z4 -i 4 -P 3 -q1 -b 3 -B 3 -I 8 -e -s-7 -n3000 -C)
+add_physim_test(physim.5g.nr_pucchsim.test57 "Format 3 7-bit number of symbols = 14, no frequency hopping, 1/106 PRB, 4RX" nr_pucchsim -R 106 -z4 -i 14 -P 3 -q1 -b 7 -B 3 -e -s-11 -n3000 -C)
+add_physim_test(physim.5g.nr_pucchsim.test58 "Format 3 3-bit number of symbols = 4, frequency hopping, 1/106 PRB, 4RX" nr_pucchsim -R 106 -z4 -i 4 -P 3 -q1 -b 3 -B 3 -I 0 -s-7 -n3000 -C)
 
 ####################################################################################
 ######                           nr_ulsim unit test                           ######
@@ -577,6 +585,8 @@ if(ENABLE_PHYSIM_TESTS)
     physim.5g.nr_pucchsim.test2
     physim.5g.nr_pucchsim.test4
     physim.5g.nr_pucchsim.test5
+    physim.5g.nr_pucchsim.test51
+    physim.5g.nr_pucchsim.test54
     physim.5g.ldpctest.test1
     physim.5g.ldpctest.test5
     physim.5g.ldpctest.test11
