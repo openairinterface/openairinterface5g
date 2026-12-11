@@ -35,6 +35,7 @@ int oai_physide_dl_tti_call_back(void *param, uint8_t mu)
 
 int xran_is_prach_slot(uint8_t PortId, uint32_t subframe_id, uint32_t slot_id, uint8_t mu);
 #include "common/utils/LOG/log.h"
+#include "common/utils/byteswap/byteswap16.h"
 
 /* Prints TX_TOTAL, RX_TOTAL, RX_ON_TIME, RX_ERR_DROP counters every 128 frames. */
 void print_fhi_counters(struct xran_fh_init fh_init, struct xran_fh_config *fh_config)
@@ -249,13 +250,12 @@ void xran_fh_rx_prach_read_slot_ant(const struct xran_ru_config *ru_conf, const 
     /* convert Network order to host order */
     if (ru_conf->compMeth_PRACH == XRAN_COMPMETHOD_NONE) {
       if (sym_idx == prach_conf->startSymId) {
-        for (idx = 0; idx < N_ZC * 2; idx++) {
-          dst[idx] = ((int16_t)ntohs(src[idx + kbar]));
-        }
+        byteswap16_be(src + kbar, dst, N_ZC * 2);
       } else {
-        for (idx = 0; idx < N_ZC * 2; idx++) {
-          dst[idx] += ((int16_t)ntohs(src[idx + kbar]));
-        }
+        int16_t sym[N_ZC * 2] __attribute__((aligned(64)));
+        byteswap16_be(src + kbar, sym, N_ZC * 2);
+        for (idx = 0; idx < N_ZC * 2; idx++)
+          dst[idx] += sym[idx];
       }
     } else if (ru_conf->compMeth_PRACH == XRAN_COMPMETHOD_BLKFLOAT) {
       int16_t local_dst[num_prbu * 2 * N_SC_PER_PRB] __attribute__((aligned(64)));
@@ -312,9 +312,11 @@ void xran_fh_rx_read_slot_ant(const int fft_size, struct xran_buffer_list *dstcp
         LOG_D(HW, "p_rx_packet_ctl[%d] startRB[%d]:numRB[%d]\n", pkt_idx, startRB, numRB);
 
         if (pRbElm->compMethod == XRAN_COMPMETHOD_NONE) {
-          // NOTE: gcc 11 knows how to generate AVX2 for this!
-          for (int idx = 0; idx < (numRB * N_SC_PER_PRB) * 2; idx++)
-            ((int16_t *)pos)[idx + startRB * N_SC_PER_PRB * 2] = ((int16_t)ntohs(((uint16_t *)src)[idx])) >> 2;
+          int16_t *dst = (int16_t *)pos + startRB * N_SC_PER_PRB * 2;
+          const int len = numRB * N_SC_PER_PRB * 2;
+          byteswap16_be(src, dst, len);
+          for (int idx = 0; idx < len; idx++)
+            dst[idx] >>= 2;
         } else if (pRbElm->compMethod == XRAN_COMPMETHOD_BLKFLOAT) {
 #if defined(__i386__) || defined(__x86_64__)
           struct xranlib_decompress_request bfp_decom_req = {};
@@ -377,9 +379,7 @@ static int16_t xran_compress_iq_section(int32_t *pos_start, uint8_t *dst, int nu
   if (compMethod == XRAN_COMPMETHOD_NONE) {
     payload_len = numRB * N_SC_PER_PRB * 4L;
     /* convert to Network order */
-    // NOTE: ggc 11 knows how to generate AVX2 for this!
-    for (int idx = 0; idx < (numRB * N_SC_PER_PRB) * 2; idx++)
-      ((uint16_t *)dst)[idx] = htons(((uint16_t *)pos_start)[idx]);
+    byteswap16_be(pos_start, dst, numRB * N_SC_PER_PRB * 2);
   } else if (compMethod == XRAN_COMPMETHOD_BLKFLOAT) {
     payload_len = (3 * iqWidth + 1) * numRB;
 
