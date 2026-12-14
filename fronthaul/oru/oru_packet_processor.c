@@ -19,6 +19,7 @@
 #include <rte_ring.h>
 #include <rte_spinlock.h>
 #include "common/utils/nr/nr_common.h"
+#include "byteswap/byteswap16.h"
 #include <sys/types.h>
 #include <stdatomic.h>
 
@@ -1592,10 +1593,7 @@ void write_ul_iq(void *context, uint32_t *rxdataF, int symbol, const ul_job_t *j
                        src,
                        (int8_t *)iq_data_start);
     } else {
-      const uint16_t *raw = (const uint16_t *)src;
-      uint16_t *dst = (uint16_t *)iq_data_start;
-      for (int i = 0; i < num_sc * 2; i++)
-        dst[i] = rte_cpu_to_be_16(raw[i]);
+      byteswap16_be(src, iq_data_start, num_sc * 2);
     }
     rbs_sent += num_ul_rbs;
   }
@@ -1703,11 +1701,9 @@ void write_prach_iq(void *context, uint32_t **txdataF, int nb_rx, int frame, int
     if (prach_compressed) {
       fh_compress_prach(job->comp_method, job->iq_width, ctx->prach_kbar, (const int16_t *)txdataF[aarx], (int8_t *)iq_data_start);
     } else {
-      const uint16_t *raw = (const uint16_t *)txdataF[aarx];
       uint16_t *dst = (uint16_t *)iq_data_start;
       memset(dst, 0, data_len);
-      for (int i = 0; i < prach_length * 2; i++)
-        dst[ctx->prach_kbar + i] = rte_cpu_to_be_16(raw[i]);
+      byteswap16_be(txdataF[aarx], dst + ctx->prach_kbar, prach_length * 2);
     }
   }
 

@@ -7,7 +7,7 @@ target_link_libraries(oru_pcap PUBLIC xran_pkt UTIL pthread PkgConfig::dpdk)
 
 add_library(oru_packet_processor oru_packet_processor.c)
 target_include_directories(oru_packet_processor PUBLIC ./)
-target_link_libraries(oru_packet_processor PUBLIC fh_compression fh_histogram PkgConfig::dpdk PRIVATE fh_common xran_pkt UTIL oru_pcap)
+target_link_libraries(oru_packet_processor PUBLIC fh_compression fh_histogram PkgConfig::dpdk PRIVATE fh_common xran_pkt UTIL utils oru_pcap)
 
 add_library(oru_beamforming oru_beamforming.c)
 target_include_directories(oru_beamforming PUBLIC ./)
