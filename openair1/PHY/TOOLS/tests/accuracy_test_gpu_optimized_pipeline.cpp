@@ -190,8 +190,10 @@ TEST_P(GpuAccuracyTest, MatchesCpuReferenceWithin60dB)
                             nb_tx,
                             nb_rx);
 
+    cuda_channel_pipeline_channel_t *gpu_channel = cuda_channel_pipeline_channel_init(gpu_ctx);
+    cuda_channel_pipeline_channel_set(gpu_ctx, gpu_channel, (const cf_t **)channel.data(), nb_tx, nb_rx, channel_length);
     cuda_channel_pipeline(gpu_ctx,
-                          (const cf_t **)channel.data(),
+                          gpu_channel,
                           (const c16_t **)input.data(),
                           nullptr,
                           num_input_samples,
@@ -199,10 +201,8 @@ TEST_P(GpuAccuracyTest, MatchesCpuReferenceWithin60dB)
                           nullptr,
                           num_samples,
                           num_samples,
-                          channel_length,
-                          nb_tx,
-                          nb_rx,
                           noise_power);
+    cuda_channel_pipeline_channel_free(gpu_channel);
 
     double snr_db = compute_snr_db(cpu_output, gpu_output, nb_rx, num_samples);
     printf("channel_pipeline_gpu: nb_rx=%d nb_tx=%d num_samples=%d channel_length=%d iteration=%d snr_db=%f\n",

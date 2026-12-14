@@ -85,6 +85,10 @@ add_test(NAME test_channel_pipeline COMMAND test_channel_pipeline
 if (ENABLE_CHANNEL_SIM_CUDA)
   target_compile_definitions(test_channel_pipeline PRIVATE CHANNEL_SIM_CUDA)
   set_tests_properties(test_channel_pipeline PROPERTIES LABELS "cuda")
+  # The PCIe GPU path (signals through pinned staging buffers), forced on a GPU with pageable memory access
+  add_test(NAME test_channel_pipeline_host_staging COMMAND test_channel_pipeline
+    "--gtest_filter=ChannelConvolutionTests/*:ChannelPipelineGpu*")
+  set_tests_properties(test_channel_pipeline_host_staging PROPERTIES LABELS "cuda" ENVIRONMENT "OAI_CUDA_CHANMOD_HOST_STAGING=1")
 
   target_compile_definitions(benchmark_channel_pipeline PRIVATE CHANNEL_SIM_CUDA)
   add_dependencies(tests benchmark_channel_pipeline)

@@ -60,6 +60,9 @@ typedef enum { ROLE_SERVER = 1, ROLE_CLIENT } role;
 #define DEFAULT_DESCRIPTOR "/tmp/vrtsim_connection"
 #define DEFAULT_CONNECTION_TIMEOUT 120
 #define TPOOL_HLP "Thread pool for channel modelling. Only used if CUDA support is disabled."
+#define CHANMOD_MAX_SAMPLES_HLP                                                                                \
+  "Split each channel-modelled write into calls of at most this many samples. Short GPU calls let the peer's " \
+  "calls run in between. 0: one call per write.\n"
 
 // clang-format off
 #define VRTSIM_PARAMS_DESC \
@@ -85,7 +88,8 @@ typedef enum { ROLE_SERVER = 1, ROLE_CLIENT } role;
      {"thread-pool",            TPOOL_HLP, .strptr = &vrtsim_state->thread_pool_cores, .defstrval = "-1,-1,-1,-1", TYPE_STRING, 0}, \
      {"shm_channel_name",       "Shared memory channel name\n", 0, .strptr = &vrtsim_state->shm_channel_name, .defstrval = DEFAULT_CHANNEL_NAME, TYPE_STRING, 0}, \
      {"timing-thread-core",     "clock core", 0, .iptr = &vrtsim_state->timing_thread_core, .defintval = -1, TYPE_INT, 0}, \
-     {"disable-timing-thread",  "Disable timing thread for testing", 0, .iptr = &vrtsim_state->disable_timing_thread, .defintval = 0, TYPE_INT, 0} \
+     {"disable-timing-thread",  "Disable timing thread for testing", 0, .iptr = &vrtsim_state->disable_timing_thread, .defintval = 0, TYPE_INT, 0}, \
+     {"chanmod_max_samples",    CHANMOD_MAX_SAMPLES_HLP, 0, .iptr = &vrtsim_state->chanmod_max_samples, .defintval = 0, TYPE_INT, 0} \
   };
 // clang-format on
 
@@ -103,6 +107,12 @@ typedef struct tx_timing_s {
   double average_tx_budget;
   histogram_t tx_histogram;
 } tx_timing_t;
+
+#ifdef CHANNEL_SIM_CUDA
+typedef cuda_channel_pipeline_channel_t pipeline_channel_t;
+#else
+typedef channel_pipeline_channel_t pipeline_channel_t;
+#endif
 
 typedef struct {
   int model_id;
@@ -171,14 +181,15 @@ typedef struct {
 
   tpool_t tpool;
   void *channel_pipeline_context;
-#ifndef CHANNEL_SIM_CUDA
-  // Channel of each chan_desc, set again when its taps change.
-  channel_pipeline_channel_t *pipeline_channel[MAX_NUM_UES];
-#endif
+  // Channel of each chan_desc, set again when its taps or its path loss change
+  pipeline_channel_t *pipeline_channel[MAX_NUM_UES];
+  // path_loss_dB in each pipeline_channel; telnet "channelmod modify <id> ploss" changes chan_desc->path_loss_dB
+  double pipeline_path_loss_dB[MAX_NUM_UES];
   char *thread_pool_cores;
   char *shm_channel_name;
   int disable_timing_thread;
   int timing_thread_core;
+  int chanmod_max_samples;
 
   client_info_t client_info;
   pthread_t ipc_thread;
@@ -734,23 +745,28 @@ static int vrtsim_connect(openair0_device_t *device)
       load_channel_model(vrtsim_state, vrtsim_state->peer_rx_ant);
     }
 #ifdef CHANNEL_SIM_CUDA
-    // RX / TX antenna config known per UE config -> init with optimized config rather than worst case config (64TX64RX)
-    int max_rx_ant = vrtsim_state->peer_rx_ant;
+    // RX / TX antenna config known per UE config -> init with optimized config rather than worst case config (64TX64RX).
+    // The server makes one call for all UEs, so its context has the RX antennas of all UEs.
+    int num_rx_ant = vrtsim_state->peer_rx_ant;
     // Taps supplied by the taps client are dynamic and no channel descriptor is available here.
     int max_channel_length = vrtsim_state->taps_socket
                                  ? MAX_TAPS_LEN
                                  : (vrtsim_state->channel_desc[0] ? vrtsim_state->channel_desc[0]->channel_length : 1);
     if (vrtsim_state->role == ROLE_SERVER && vrtsim_state->num_ues > 1) {
+      num_rx_ant = 0;
       for (int u = 0; u < vrtsim_state->num_ues; u++) {
-        if (vrtsim_state->ue_conf[u].rx_ant > max_rx_ant)
-          max_rx_ant = vrtsim_state->ue_conf[u].rx_ant;
+        num_rx_ant += vrtsim_state->ue_conf[u].rx_ant;
         if (vrtsim_state->channel_desc[u] && vrtsim_state->channel_desc[u]->channel_length > max_channel_length)
           max_channel_length = vrtsim_state->channel_desc[u]->channel_length;
       }
     }
     size_t samples_in_one_ms = device->openair0_cfg->sample_rate / 1000;
     vrtsim_state->channel_pipeline_context =
-        cuda_channel_pipeline_init(samples_in_one_ms, device->openair0_cfg[0].tx_num_channels, max_rx_ant, max_channel_length);
+        cuda_channel_pipeline_init(samples_in_one_ms, device->openair0_cfg[0].tx_num_channels, num_rx_ant, max_channel_length);
+    // PCIe GPU: the channel output goes into the shm ring without a copy
+    size_t ring_bytes;
+    sample_t *ring = shm_td_iq_channel_tx_ring(vrtsim_state->channel, &ring_bytes);
+    cuda_channel_pipeline_register_host(vrtsim_state->channel_pipeline_context, ring, ring_bytes);
 #endif
   }
   vrtsim_state->tx_timing.tx_histogram.min_samples = 100;
@@ -761,26 +777,44 @@ static int vrtsim_connect(openair0_device_t *device)
   return 0;
 }
 
-static int vrtsim_write_internal(vrtsim_state_t *vrtsim_state, openair0_timestamp_t timestamp, c16_t *samples, int nsamps, int aarx)
+// Time left before the reader reaches timestamp, in us
+static double tx_budget(vrtsim_state_t *vrtsim_state, openair0_timestamp_t timestamp)
 {
-  tx_timing_t *tx_timing = &vrtsim_state->tx_timing;
-
   uint64_t sample = shm_td_iq_channel_get_current_sample(vrtsim_state->channel);
   int64_t diff = timestamp - sample;
-  double budget = diff / (vrtsim_state->sample_rate / 1e6);
+  return diff / (vrtsim_state->sample_rate / 1e6);
+}
+
+// budget: tx_budget() before the ring write, ret: the ring write result
+static void tx_timing_add(tx_timing_t *tx_timing, double budget, int ret, int nsamps)
+{
   tx_timing->average_tx_budget = .05 * budget + .95 * tx_timing->average_tx_budget;
   histogram_add(&tx_timing->tx_histogram, budget);
-
-  int ret = shm_td_iq_channel_tx(vrtsim_state->channel, timestamp, nsamps, aarx, (sample_t *)samples);
-
   if (ret == CHANNEL_ERROR_TOO_LATE) {
     tx_timing->tx_samples_late += nsamps;
   } else if (ret == CHANNEL_ERROR_TOO_EARLY) {
     tx_timing->tx_early += 1;
   }
   tx_timing->tx_samples_total += nsamps;
+}
 
-  return nsamps;
+static void vrtsim_write_internal(vrtsim_state_t *vrtsim_state,
+                                  openair0_timestamp_t timestamp,
+                                  c16_t *samples,
+                                  int nsamps,
+                                  int aarx)
+{
+  const double budget = tx_budget(vrtsim_state, timestamp);
+  int ret = shm_td_iq_channel_tx(vrtsim_state->channel, timestamp, nsamps, aarx, (sample_t *)samples);
+  tx_timing_add(&vrtsim_state->tx_timing, budget, ret, nsamps);
+}
+
+// For a span the channel pipeline wrote in place (shm_td_iq_channel_tx_ptr())
+static void vrtsim_commit_internal(vrtsim_state_t *vrtsim_state, openair0_timestamp_t timestamp, int nsamps, int aarx)
+{
+  const double budget = tx_budget(vrtsim_state, timestamp);
+  int ret = shm_td_iq_channel_tx_commit(vrtsim_state->channel, timestamp, nsamps, aarx);
+  tx_timing_add(&vrtsim_state->tx_timing, budget, ret, nsamps);
 }
 
 // Taps of chan_desc in pipeline order, ptrs[aarx * nb_tx + aatx], each of channel_length taps in
@@ -836,6 +870,13 @@ static int vrtsim_write_with_chanmod(vrtsim_state_t *vrtsim_state,
     rx_antenna_offset = vrtsim_state->ue_id * vrtsim_state->peer_rx_ant;
   }
   int nb_tx = nbAnt;
+  // Channels of this call in RX antenna order, one per UE that has a channel
+  pipeline_channel_t *channels[MAX_NUM_UES];
+  int channel_nb_rx[MAX_NUM_UES];
+  int channel_length_of[MAX_NUM_UES];
+  int num_channels = 0;
+  int total_rx = 0;
+  size_t max_channel_length = 1;
   for (int i = 0; i < num_chan_desc; i++) {
     channel_desc_t *chan_desc = NULL;
 #ifdef OAI_VRTSIM_TAPS_CLIENT
@@ -856,68 +897,103 @@ static int vrtsim_write_with_chanmod(vrtsim_state_t *vrtsim_state,
                 "Need to ensure at least %ld samples are saved between calls\n",
                 channel_length - 1);
 
-#ifdef CHANNEL_SIM_CUDA
-    cf_t channel_impulse_response[nb_rx * nb_tx * channel_length] __attribute__((aligned(32)));
-    cf_t *channel_impulse_response_p[nb_rx * nb_tx];
-    get_taps(vrtsim_state, chan_desc, nb_tx, channel_impulse_response, channel_impulse_response_p);
-#else
-    channel_pipeline_channel_t **pipeline_channel = &vrtsim_state->pipeline_channel[i];
-    if (!*pipeline_channel || taps_changed[i]) {
-      if (!*pipeline_channel)
-        *pipeline_channel = channel_pipeline_channel_init();
+    pipeline_channel_t **pipeline_channel = &vrtsim_state->pipeline_channel[i];
+    if (!*pipeline_channel || taps_changed[i] || chan_desc->path_loss_dB != vrtsim_state->pipeline_path_loss_dB[i]) {
       cf_t channel_impulse_response[nb_rx * nb_tx * channel_length];
       cf_t *channel_impulse_response_p[nb_rx * nb_tx];
       get_taps(vrtsim_state, chan_desc, nb_tx, channel_impulse_response, channel_impulse_response_p);
+#ifdef CHANNEL_SIM_CUDA
+      if (!*pipeline_channel)
+        *pipeline_channel = cuda_channel_pipeline_channel_init(vrtsim_state->channel_pipeline_context);
+      cuda_channel_pipeline_channel_set(vrtsim_state->channel_pipeline_context,
+                                        *pipeline_channel,
+                                        (const cf_t **)channel_impulse_response_p,
+                                        nb_tx,
+                                        nb_rx,
+                                        channel_length);
+#else
+      if (!*pipeline_channel)
+        *pipeline_channel = channel_pipeline_channel_init();
       channel_pipeline_channel_set(*pipeline_channel, (const cf_t **)channel_impulse_response_p, nb_tx, nb_rx, channel_length);
-    }
 #endif
-    c16_t output[nb_rx][nsamps] __attribute__((aligned(32)));
-    c16_t *output_ptr[nb_rx] __attribute__((aligned(32)));
-    for (int aarx = 0; aarx < nb_rx; aarx++) {
-      output_ptr[aarx] = output[aarx];
+      vrtsim_state->pipeline_path_loss_dB[i] = chan_desc->path_loss_dB;
     }
-    c16_t *input_ptr[nb_tx] __attribute__((aligned(32)));
+    channels[num_channels] = *pipeline_channel;
+    channel_nb_rx[num_channels] = nb_rx;
+    channel_length_of[num_channels] = channel_length;
+    num_channels++;
+    total_rx += nb_rx;
+    if (channel_length > max_channel_length)
+      max_channel_length = channel_length;
+  }
+  if (num_channels > 0) {
+    // Write the output straight into the shm ring, which saves one memcpy per RX antenna. Use a heap buffer if a
+    // span is late, too early or wraps: a wrap would split the output and change the pipeline's call shape.
+    c16_t *output_ptr[total_rx];
+    bool in_place = true;
+    for (int aarx = 0; aarx < total_rx; aarx++) {
+      output_ptr[aarx] = (c16_t *)shm_td_iq_channel_tx_ptr(vrtsim_state->channel, timestamp, nsamps, rx_antenna_offset + aarx);
+      in_place &= output_ptr[aarx] != NULL;
+    }
+    c16_t *output = NULL;
+    if (!in_place) {
+      output = malloc_or_fail(sizeof(c16_t) * total_rx * nsamps);
+      for (int aarx = 0; aarx < total_rx; aarx++) {
+        output_ptr[aarx] = output + (size_t)aarx * nsamps;
+      }
+    }
+    c16_t *input_ptr[nb_tx];
     for (int i = 0; i < nb_tx; i++) {
       input_ptr[i] = samplesVoid[i];
     }
-    c16_t *saved_samples_ptr[nb_tx] __attribute__((aligned(32)));
-    for (int i = 0; i < nb_tx; i++) {
-      saved_samples_ptr[i] = &saved_samples[i][SAVED_SAMPLES_LEN - (channel_length - 1)];
-    }
-    size_t saved_samples_input_len = channel_length - 1;
 
 #ifdef CHANNEL_SIM_CUDA
-    cuda_channel_pipeline(vrtsim_state->channel_pipeline_context,
-                          (const cf_t **)channel_impulse_response_p,
-                          (const c16_t **)saved_samples_ptr,
-                          (const c16_t **)input_ptr,
-                          saved_samples_input_len,
-                          output_ptr,
-                          NULL,
-                          nsamps,
-                          nsamps,
-                          channel_length,
-                          nb_tx,
-                          nb_rx,
-                          noise_power);
+    // One call for all UEs: the TX FFT runs once. The history covers the longest channel.
+    (void)channel_nb_rx;
+    (void)channel_length_of;
+    c16_t *saved_samples_ptr[nb_tx];
+    for (int i = 0; i < nb_tx; i++) {
+      saved_samples_ptr[i] = &saved_samples[i][SAVED_SAMPLES_LEN - (max_channel_length - 1)];
+    }
+    cuda_channel_pipeline_multi(vrtsim_state->channel_pipeline_context,
+                                (const pipeline_channel_t *const *)channels,
+                                num_channels,
+                                (const c16_t **)saved_samples_ptr,
+                                (const c16_t **)input_ptr,
+                                max_channel_length - 1,
+                                output_ptr,
+                                NULL,
+                                nsamps,
+                                nsamps,
+                                noise_power);
 #else
-    channel_pipeline(vrtsim_state->channel_pipeline_context,
-                     &vrtsim_state->tpool,
-                     *pipeline_channel,
-                     (const c16_t **)saved_samples_ptr,
-                     (const c16_t **)input_ptr,
-                     saved_samples_input_len,
-                     output_ptr,
-                     NULL,
-                     nsamps,
-                     nsamps,
-                     noise_power);
+    for (int c = 0, rx = 0; c < num_channels; rx += channel_nb_rx[c], c++) {
+      const size_t channel_length = channel_length_of[c];
+      c16_t *saved_samples_ptr[nb_tx];
+      for (int i = 0; i < nb_tx; i++) {
+        saved_samples_ptr[i] = &saved_samples[i][SAVED_SAMPLES_LEN - (channel_length - 1)];
+      }
+      channel_pipeline(vrtsim_state->channel_pipeline_context,
+                       &vrtsim_state->tpool,
+                       channels[c],
+                       (const c16_t **)saved_samples_ptr,
+                       (const c16_t **)input_ptr,
+                       channel_length - 1,
+                       &output_ptr[rx],
+                       NULL,
+                       nsamps,
+                       nsamps,
+                       noise_power);
+    }
 #endif
 
-    for (int aarx = 0; aarx < nb_rx; aarx++) {
-      vrtsim_write_internal(vrtsim_state, timestamp, output[aarx], nsamps, rx_antenna_offset + aarx);
+    for (int aarx = 0; aarx < total_rx; aarx++) {
+      if (in_place)
+        vrtsim_commit_internal(vrtsim_state, timestamp, nsamps, rx_antenna_offset + aarx);
+      else
+        vrtsim_write_internal(vrtsim_state, timestamp, output_ptr[aarx], nsamps, rx_antenna_offset + aarx);
     }
-    rx_antenna_offset += nb_rx;
+    free(output);
   }
 
   // Save samples for next round
@@ -956,7 +1032,16 @@ static int vrtsim_write(openair0_device_t *device,
     struct timespec ts;
     int ret = clock_gettime(CLOCK_MONOTONIC, &ts);
     AssertFatal(ret == 0, "clock_gettime failed\n");
-    int num_samples_processed = vrtsim_write_with_chanmod(vrtsim_state, timestamp, samplesVoid, nsamps, nbAnt);
+    // The channel history (saved_samples) carries over from one call to the next, so the calls give the same output.
+    const int max_chunk = vrtsim_state->chanmod_max_samples > 0 ? vrtsim_state->chanmod_max_samples : nsamps;
+    int num_samples_processed = 0;
+    for (int off = 0; off < nsamps; off += max_chunk) {
+      const int n = min(max_chunk, nsamps - off);
+      void *chunk[nbAnt];
+      for (int a = 0; a < nbAnt; a++)
+        chunk[a] = (c16_t *)samplesVoid[a] + off;
+      num_samples_processed += vrtsim_write_with_chanmod(vrtsim_state, timestamp + off, chunk, n, nbAnt);
+    }
     struct timespec end;
     ret = clock_gettime(CLOCK_MONOTONIC, &end);
     AssertFatal(ret == 0, "clock_gettime failed\n");
@@ -1078,6 +1163,8 @@ static void vrtsim_end(openair0_device_t *device)
   tx_timing_t *tx_timing = &vrtsim_state->tx_timing;
   if (vrtsim_state->chanmod || vrtsim_state->taps_socket || vrtsim_state->use_cirdb) {
 #ifdef CHANNEL_SIM_CUDA
+    for (int u = 0; u < MAX_NUM_UES; u++)
+      cuda_channel_pipeline_channel_free(vrtsim_state->pipeline_channel[u]);
     cuda_channel_pipeline_shutdown(vrtsim_state->channel_pipeline_context);
 #else
     abortTpool(&vrtsim_state->tpool);
