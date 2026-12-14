@@ -4294,6 +4294,10 @@ static float get_snr_diff(const nr_power_control_t *pc)
  * @brief Enter new SNR and RSSI value for the latest UL transmission, and
  * update the average SNR and average RSSI of the corresponding UE.
  *
+ * The first measurement seeds the averages (and resets "TPC in flight"),
+ * independently of how the UE accessed the cell (Msg3, CFRA, ...), to avoid a
+ * slow ramp-up from the initial values.
+ *
  * Since the SNR is averaged, any changes through transmit power control (TPC)
  * commands will take time to reflect in the averaged SNR. To allow a
  * continuous tracking of necessary TPC, as well as a continuous adjustment of
@@ -4308,27 +4312,19 @@ static float get_snr_diff(const nr_power_control_t *pc)
  */
 void nr_mac_pc_snr(nr_power_control_t *pc, int snrx10, int rssi)
 {
-  pc->avg_snr = PC_AVG_CNST * pc->avg_snr + (1.0f - PC_AVG_CNST) * 0.1 * snrx10;
-  pc->avg_rssi = PC_AVG_CNST * pc->avg_rssi + (1.0f - PC_AVG_CNST) * rssi;
-  // use an EMA to average out tpc_in_flight as fast as EMA for avg_snr.
-  // this will ensure that on TPC change, avg_snr approximates real SNR as
-  // fast as tpc_in_flight returns to 0.
-  pc->tpc_in_flight = PC_AVG_CNST * pc->tpc_in_flight; // + (1 - PC_AVG_CNST) * 0.0f
-}
-
-/**
- * @brief Enter new SNR and RSSI value for the latest UL transmission as new
- * fixed averages. Reset "TPC in flight" to zero.
- *
- * @param pc the power control loop
- * @param snrx10 the current SNR measurement multiplied by 10
- * @param rssi the current RSSI measurement
- */
-void nr_mac_pc_reset_snr(nr_power_control_t *pc, int snrx10, int rssi)
-{
-  pc->avg_snr = 0.1f * snrx10;
-  pc->avg_rssi = rssi;
-  pc->tpc_in_flight = 0.0f;
+  if (!pc->inited) {
+    pc->avg_snr = 0.1f * snrx10;
+    pc->avg_rssi = rssi;
+    pc->tpc_in_flight = 0.0f;
+    pc->inited = true;
+  } else {
+    pc->avg_snr = PC_AVG_CNST * pc->avg_snr + (1.0f - PC_AVG_CNST) * 0.1 * snrx10;
+    pc->avg_rssi = PC_AVG_CNST * pc->avg_rssi + (1.0f - PC_AVG_CNST) * rssi;
+    // use an EMA to average out tpc_in_flight as fast as EMA for avg_snr.
+    // this will ensure that on TPC change, avg_snr approximates real SNR as
+    // fast as tpc_in_flight returns to 0.
+    pc->tpc_in_flight = PC_AVG_CNST * pc->tpc_in_flight; // + (1 - PC_AVG_CNST) * 0.0f
+  }
 }
 
 /**

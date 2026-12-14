@@ -675,6 +675,7 @@ typedef struct nr_power_control {
   float avg_rssi; /// average RSSI
   int rssi_threshold; /// UE-specific RSSI threshld in 0.1dBm/dBFS, range -1280 to 0
   float tpc_in_flight; /// TPCs applied by UE but not yet in average SNR
+  bool inited; /// averages seeded by first measurement
 } nr_power_control_t;
 
 typedef struct {

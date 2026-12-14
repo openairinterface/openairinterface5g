@@ -689,10 +689,10 @@ static void nr_fill_indication(const PHY_VARS_gNB *gNB,
   crc->harq_id = pusch_pdu->pusch_data.harq_process_id;
   crc->tb_crc_status = payload == NULL; // 222.10.02/04: pass 0, fail 1
   crc->num_cb = pusch_pdu->pusch_data.num_cb;
-  crc->ul_cqi = get_pusch_cqi(pusch, frame, slot_rx);
-  crc->timing_advance = get_pusch_ta(gNB, stats, pusch, frame, slot_rx);
+  crc->ul_cqi = dtx_flag == 0 ? get_pusch_cqi(pusch, frame, slot_rx) : 0xff;
+  crc->timing_advance = dtx_flag == 0 ? get_pusch_ta(gNB, stats, pusch, frame, slot_rx) : 0xffff;
   // in terms of dBFS range -128 to 0 with 0.1 step
-  crc->rssi = (dtx_flag == 0) ? get_pusch_rssi(pusch, pusch_pdu->param_v4.numSpatialStreamIndices) : 0;
+  crc->rssi = dtx_flag == 0 ? get_pusch_rssi(pusch, pusch_pdu->param_v4.numSpatialStreamIndices) : 0xffff;
 
   pdu->handle = pusch_pdu->handle;
   pdu->rnti = pusch_pdu->rnti;
