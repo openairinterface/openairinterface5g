@@ -252,7 +252,7 @@ pipeline {
           when { expression {do5Gtest || do5GUeTest} }
           steps {
             script {
-              triggerDownstreamJob ('RAN-PhySim-Cluster-5G')
+              triggerVirtualizedDownstreamJob ('RAN-PhySim-Cluster-5G')
             }
           }
           post {
@@ -267,7 +267,7 @@ pipeline {
           when { expression {do5Gtest || do5GUeTest} }
           steps {
             script {
-              triggerDownstreamJob ('RAN-PhySim-GraceHopper-5G')
+              triggerVirtualizedDownstreamJob ('RAN-PhySim-GraceHopper-5G')
             }
           }
           post {
@@ -282,7 +282,7 @@ pipeline {
           when { expression {do5Gtest || do5GUeTest} }
           steps {
             script {
-              triggerDownstreamJob ('RAN-Channel-Simulation')
+              triggerVirtualizedDownstreamJob ('RAN-Channel-Simulation')
             }
           }
           post {
@@ -297,7 +297,7 @@ pipeline {
           when { expression {do4Gtest} }
           steps {
             script {
-              triggerDownstreamJob ('RAN-PhySim-Cluster-4G')
+              triggerVirtualizedDownstreamJob ('RAN-PhySim-Cluster-4G')
             }
           }
           post {
@@ -312,7 +312,7 @@ pipeline {
           when { expression {do4Gtest} }
           steps {
             script {
-              triggerDownstreamJob ('RAN-RF-Sim-Test-4G')
+              triggerVirtualizedDownstreamJob ('RAN-RF-Sim-Test-4G')
             }
           }
           post {
@@ -327,7 +327,7 @@ pipeline {
           when { expression {do5Gtest || do5GUeTest} }
           steps {
             script {
-              triggerDownstreamJob ('RAN-VRT-Sim-Test-5G')
+              triggerVirtualizedDownstreamJob ('RAN-VRT-Sim-Test-5G')
             }
           }
           post {
@@ -342,7 +342,7 @@ pipeline {
           when { expression {do5Gtest || do5GUeTest} }
           steps {
             script {
-              triggerDownstreamJob ('RAN-RF-Sim-Test-5G')
+              triggerVirtualizedDownstreamJob ('RAN-RF-Sim-Test-5G')
             }
           }
           post {
@@ -357,7 +357,7 @@ pipeline {
           when { expression {do5Gtest || do5GUeTest} }
           steps {
             script {
-              triggerDownstreamJob ('OAI-FLEXRIC-RAN-Integration-Test')
+              triggerVirtualizedDownstreamJob ('OAI-FLEXRIC-RAN-Integration-Test')
             }
           }
           post {
@@ -372,7 +372,7 @@ pipeline {
           when { expression {do4Gtest} }
           steps {
             script {
-              triggerDownstreamJob ('RAN-L2-Sim-Test-4G')
+              triggerVirtualizedDownstreamJob ('RAN-L2-Sim-Test-4G')
             }
           }
           post {
@@ -388,7 +388,7 @@ pipeline {
           when { expression {do5Gtest || do5GUeTest} }
           steps {
             script {
-              triggerDownstreamJob ('RAN-gNB-N300-Timing-Phytest-LDPC')
+              triggerVirtualizedDownstreamJob ('RAN-gNB-N300-Timing-Phytest-LDPC')
             }
           }
           post {
@@ -403,7 +403,7 @@ pipeline {
           when { expression {do5Gtest || do5GUeTest} }
           steps {
             script {
-              triggerDownstreamJob ('RAN-gNB-UE-HIP-LDPC')
+              triggerVirtualizedDownstreamJob ('RAN-gNB-UE-HIP-LDPC')
             }
           }
           post {
@@ -418,7 +418,7 @@ pipeline {
           when { expression {do5Gtest || doORUtest} }
           steps {
             script {
-              triggerDownstreamJob ('RAN-SA-ORU-CN5G')
+              triggerVirtualizedDownstreamJob ('RAN-SA-ORU-CN5G')
             }
           }
           post {
@@ -760,6 +760,15 @@ pipeline {
 }
 
 // ----  Downstream Job functions
+
+def triggerVirtualizedDownstreamJob(jobName) {
+    // virtualized tests are still flaky. Mark the test as failed but let the
+    // pipeline continue, so hardware tests will still run (if selected through
+    // labels)
+    catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+        triggerDownstreamJob(jobName)
+    }
+}
 
 def triggerDownstreamJob (jobName) {
   // Workaround for the "cancelled" pipeline notification
