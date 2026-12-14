@@ -6,6 +6,7 @@
 extern "C" {
 #include "common/config/config_load_configmodule.h"
 #include "common/config/config_userapi.h"
+#include "common/config/config_common.h"
 void *config_allocate_new(configmodule_interface_t *cfg, int sz, bool autoFree);
 void config_check_valptr(configmodule_interface_t *cfg, paramdef_t *cfgoptions, int elt_sz, int nb_elt);
 int config_common_getdefault(configmodule_interface_t *cfg, paramdef_t *cfgoption, const char *prefix);
@@ -127,6 +128,8 @@ void SetNonDefault(configmodule_interface_t *cfg, const YAML::Node &node, paramd
 void GetParam(configmodule_interface_t *cfg, const YAML::Node &node, paramdef_t *param)
 {
   if (node && node[std::string(param->optname)]) {
+    if (config_is_deprecated(param))
+      config_warn_deprecated(param->optname);
     SetNonDefault(cfg, node, param);
   } else {
     config_common_getdefault(cfg, param, nullptr);

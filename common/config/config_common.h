@@ -9,6 +9,7 @@
 
 #ifndef INCLUDE_CONFIG_COMMON_H
 #define INCLUDE_CONFIG_COMMON_H
+#include <stdio.h>
 #include "config_load_configmodule.h"
 #include "common/utils/utils.h"
 
@@ -28,6 +29,16 @@ int config_setdefault_ipv4addr(configmodule_interface_t *cfg, paramdef_t *cfgopt
 void *config_allocate_new(configmodule_interface_t *cfg, int sz, bool autoFree);
 void config_assign_int(configmodule_interface_t *cfg, paramdef_t *cfgoptions, char *fullname, int val);
 int config_common_getdefault(configmodule_interface_t *cfg, paramdef_t *cfgoption, const char *prefix);
+
+static inline bool config_is_deprecated(const paramdef_t *param)
+{
+  return (param->paramflags & PARAMFLAG_DEPRECATED) != 0;
+}
+
+static inline void config_warn_deprecated(const char *name)
+{
+  fprintf(stderr, "[CONFIG] DEPRECATED: option %s will be removed in a future release\n", name);
+}
 
 #ifdef __cplusplus
 }

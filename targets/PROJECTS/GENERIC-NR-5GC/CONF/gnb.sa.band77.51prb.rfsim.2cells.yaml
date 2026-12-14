@@ -234,7 +234,6 @@ rfsimulator:
     serverport: "4043"
     options: []
     prop_delay: 0.0
-    modelname: AWGN
     IQfile: /tmp/rfsimulator.iqs
 security:
   ciphering_algorithms:

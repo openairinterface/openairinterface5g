@@ -253,6 +253,9 @@ int config_process_cmdline(configmodule_interface_t *cfg, paramdef_t *cfgoptions
           int ret;
           cfg->argv_info[i] |= CONFIG_CMDLINEOPT_PROCESSED;
 
+          if (config_is_deprecated(&cfgoptions[n]))
+            config_warn_deprecated(cfg->argv[i]);
+
           if (c > 0) {
             pp = cfg->argv[i + 1];
 

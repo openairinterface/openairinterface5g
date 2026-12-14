@@ -347,6 +347,9 @@ int config_libconfig_get(configmodule_interface_t *cfg, paramdef_t *cfgoptions, 
       continue;
     }
 
+    if (config_is_deprecated(&cfgoptions[i]) && config_lookup(&(libconfig_privdata.cfg), cfgpath) != NULL)
+      config_warn_deprecated(cfgpath);
+
     int notfound = 0;
     int defval = 0;
 

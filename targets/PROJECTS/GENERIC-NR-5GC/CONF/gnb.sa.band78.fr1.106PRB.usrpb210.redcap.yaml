@@ -197,7 +197,6 @@ rfsimulator:
     serveraddr: server
     serverport: 4043
     options: [] #("saviq"); or/and "chanmod"
-    modelname: AWGN
     IQfile: /tmp/rfsimulator.iqs
 
 security:
