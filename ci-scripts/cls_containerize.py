@@ -143,6 +143,19 @@ def GetDeployedServices(ssh, file):
 			deployed_services.append((s, c))
 	return deployed_services
 
+def GetBaseImageTag(cmd, ctx, dockerfileprefix):
+	if not ctx.g.merge:
+		return 'develop'
+	tag = branchToImageTag(ctx.g.branch)
+	if ctx.g.targetBranch == 'develop':
+		cmd.run(f'git diff HEAD..origin/develop -- cmake_targets/build_oai cmake_targets/tools/build_helper docker/Dockerfile.base{dockerfileprefix} | grep --colour=never -i INDEX')
+		if re.search('index', cmd.getBefore()) is not None:
+			return tag
+	# integration_20xx_wyy branches always rebuild ran-base
+	if re.search('integration_20([0-9]{2})_w([0-9]{2})', ctx.g.branch) is not None:
+		return tag
+	return 'develop'
+
 class DeploymentOpt(NamedTuple):
 	"""Options to deploy/stop/undeploy docker compose services"""
 	yaml_path: str # directory of docker-compose.yml, relative to workspace
@@ -167,9 +180,7 @@ class Containerize():
 		dockerfileprefix = '.ubuntu'
 
 		baseImage = 'ran-base'
-		baseTag = 'develop'
 		buildImage = 'ran-build'
-		forceBaseImageBuild = False
 		imageTag = 'develop'
 
 		result = re.search('native_cuda_armv8', image_kind)
@@ -230,19 +241,10 @@ class Containerize():
 
 		cmd.cd(lSourcePath)
 
+		baseTag = GetBaseImageTag(cmd, ctx, dockerfileprefix)
 		if ctx.g.merge:
 			imageTag = branchToImageTag(ctx.g.branch)
-			if ctx.g.targetBranch == 'develop':
-				cmd.run(f'git diff HEAD..origin/develop -- cmake_targets/build_oai cmake_targets/tools/build_helper docker/Dockerfile.base{dockerfileprefix} | grep --colour=never -i INDEX')
-				result = re.search('index', cmd.getBefore())
-				if result is not None:
-					forceBaseImageBuild = True
-					baseTag = imageTag
-			# if the branch name contains integration_20xx_wyy, let rebuild ran-base
-			result = re.search('integration_20([0-9]{2})_w([0-9]{2})', ctx.g.branch)
-			if not forceBaseImageBuild and result is not None:
-				forceBaseImageBuild = True
-				baseTag = imageTag
+			forceBaseImageBuild = baseTag != 'develop'
 		else:
 			forceBaseImageBuild = True
 
@@ -372,24 +374,28 @@ class Containerize():
 		cmd.cd(lSourcePath)
 		tag = branchToImageTag(ctx.g.branch)
 
-		# check that ran-base image exists as we expect it
 		baseImage = 'ran-base'
-		baseTag = 'develop'
-		if ctx.g.merge:
-			if ctx.g.targetBranch == 'develop':
-				cmd.run(f'git diff HEAD..origin/develop -- cmake_targets/build_oai cmake_targets/tools/build_helper docker/Dockerfile.base.ubuntu | grep --colour=never -i INDEX')
-				result = re.search('index', cmd.getBefore())
-				if result is not None:
-					baseTag = tag
+		baseTag = GetBaseImageTag(cmd, ctx, '.ubuntu')
+		# Not every Build_Image pipeline is followed by unit tests, so BuildImage
+		# removes its per-branch ran-base itself; rebuild it here (mostly from the
+		# build cache) and remove it once done.
+		rebuildBase = baseTag != 'develop'
+		if rebuildBase:
+			logfile = f'{lSourcePath}/{baseImage}-unittest.docker.log'
+			cmd.run(f'docker login -u oaicicd -p oaicicd {DEFAULT_REGISTRY}')
+			cmd.run(f'docker build --target {baseImage} --tag {baseImage}:{baseTag} --file docker/Dockerfile.base.ubuntu --build-arg UBUNTU_IMAGE={DEFAULT_REGISTRY}/ubuntu:noble . &> {logfile}', timeout=1600)
+			cmd.run(f'docker logout {DEFAULT_REGISTRY}')
+			archiveArtifact(cmd, ctx, logfile)
 		ret = cmd.run(f"docker image inspect --format=\'Size = {{{{.Size}}}} bytes\' {baseImage}:{baseTag}")
 		if ret.returncode != 0:
-			logging.error(f'No {baseImage} image present, cannot build tests')
+			logging.error(f'No {baseImage}:{baseTag} image present, cannot build tests')
 			HTML.CreateHtmlTestRowQueue("Unit test build failed", 'KO', [])
 			cmd.close()
 			return False
 
 		# build ran-unittests image
 		logfile = f'{lSourcePath}/unittest-build.log'
+		cmd.run(f'sed -i -e "s#{baseImage}:develop#{baseImage}:{baseTag}#" ci-scripts/{dockerfile}')
 		ret = cmd.run(f'docker build --progress=plain --tag ran-unittests:{tag} --file ci-scripts/{dockerfile} . &> {logfile}')
 
 		archiveArtifact(cmd, ctx, logfile)
@@ -397,6 +403,8 @@ class Containerize():
 			logging.error(f'Cannot build unit tests')
 			HTML.CreateHtmlTestRowQueue("Unit test build failed", 'KO', [dockerfile])
 			cmd.run(f'docker image rm --force ran-unittests:{tag}')
+			if rebuildBase:
+				cmd.run(f'docker image rm {baseImage}:{baseTag}')
 			cmd.close()
 			return False
 
@@ -414,6 +422,8 @@ class Containerize():
 		archiveArtifact(cmd, ctx, f'{lSourcePath}/LastTestsFailed.log')
 		cmd.run(f'docker rm ran-unittests-{tag}')
 		cmd.run(f'docker image rm ran-unittests:{tag}')
+		if rebuildBase:
+			cmd.run(f'docker image rm {baseImage}:{baseTag}')
 		cmd.run(f"docker volume prune --force")
 		cmd.run(f"docker buildx prune --filter until=1h --force")
 		logging.debug(cmd.run("df -h").stdout)
