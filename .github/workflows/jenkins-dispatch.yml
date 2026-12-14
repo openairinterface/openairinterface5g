@@ -103,7 +103,6 @@ jobs:
             "${{ vars.NR_LABEL }}" \
             "${{ vars.NRUE_LABEL }}" \
             "${{ vars.LTE_LABEL }}" \
-            "${{ vars.CI_LABEL }}" \
             "${{ vars.ORU_LABEL }}" \
             "${{ vars.CIHW_LABEL }}" \
             "${{ vars.RETRIGGER_CI_LABEL }}"; do

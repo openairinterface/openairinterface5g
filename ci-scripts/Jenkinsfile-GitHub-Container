@@ -70,16 +70,10 @@ pipeline {
               message += "- ${gitBaseUrl}/labels/4G-LTE (perform 4G tests)\n"
               message += "- ${gitBaseUrl}/labels/5G-NR (perform 5G tests)\n"
               message += "- ${gitBaseUrl}/labels/nrUE (perform only 5G-UE related tests including physims excluding LDPC tests)\n"
-              message += "- ${gitBaseUrl}/labels/CI (perform both 4G and 5G tests)\n"
               message += "- ${gitBaseUrl}/labels/O-RU (perform only O-RU tests)\n"
               message += "- ${gitBaseUrl}/labels/CI-HW (additionally execute hardware-based tests)\n"
               githubPRComment comment: githubPRMessage(message)
               error('Not performing CI due to lack of mandatory labels')
-            }
-            if (env.GITHUB_PR_LABELS.contains('CI')) {
-              do4Gtest = true
-              do5Gtest = true
-              do5GUeTest = true
             }
             if (env.GITHUB_PR_LABELS.contains('4G-LTE')) {
               do4Gtest = true
