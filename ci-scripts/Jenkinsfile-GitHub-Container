@@ -146,7 +146,6 @@ pipeline {
         }
       }
     }
-    // Build Stages are Mandatory
     stage ("Image Building Processes") {
       when { expression {doBuild} }
       parallel {
