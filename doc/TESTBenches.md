@@ -192,6 +192,7 @@ documentation](../docker/README.md).
   - Purpose: PHY simulators using CUDA channel simulation, along with several unit tests
   - Labels:
     https://github.com/duranta-project/openairinterface5g/labels/5G-NR
+    https://github.com/duranta-project/openairinterface5g/labels/nrUE
 - [RAN-SA-ORU-CN5G](https://jenkins-oai.eurecom.fr/job/RAN-SA-ORU-CN5G/)
   - Purpose: FHI 7.2 testing with 40 MHz bandwidth, OAI O-RU
   - Labels:
