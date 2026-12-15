@@ -37,7 +37,7 @@ The following table lists NAS messages with dedicated `encode_*` / `decode_*` co
 | 5GMM  | Registration Request                      | yes      | yes      | no         |
 | 5GMM  | Registration Accept                       | yes      | yes      | yes        |
 | 5GMM  | Registration Complete                     | yes      | yes      | no         |
-| 5GMM  | Deregistration Request (UE originating)   | yes      | no       | no         |
+| 5GMM  | Deregistration Request (UE originating)   | yes      | no       | yes        |
 | 5GMM  | Configuration Update Command              | yes      | yes      | yes        |
 | 5GMM  | Configuration Update Complete             | yes      | no       | no         |
 | 5GSM  | PDU Session Establishment Request         | yes      | no       | no         |

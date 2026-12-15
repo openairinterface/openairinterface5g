@@ -10,6 +10,7 @@
 #include "common/utils/ds/byte_array.h"
 #include "RegistrationAccept.h"
 #include "fgs_service_request.h"
+#include "FGSDeregistrationRequestUEOriginating.h"
 #include "fgmm_service_accept.h"
 #include "fgmm_service_reject.h"
 #include "fgmm_registration_reject.h"
@@ -208,6 +209,49 @@ static void test_service_request(void)
   AssertFatal(contents->length == sizeof(container_data) && memcmp(contents->value, container_data, sizeof(container_data)) == 0,
               "Service Request: NAS message container mismatch\n");
   free_fgs_service_request(&dec_duplicate);
+}
+
+/**
+ * @brief Test NAS Deregistration Request (UE originating) enc
+ */
+static void test_deregistration_request_ue_originating(void)
+{
+  fgs_deregistration_request_ue_originating_msg original_msg = {
+      .deregistrationtype =
+          {
+              .switchoff = NORMAL_DEREGISTRATION,
+              .access_type = TGPP_ACCESS,
+          },
+      .naskeysetidentifier =
+          {
+              .tsc = NAS_KEY_SET_IDENTIFIER_NATIVE,
+              .naskeysetidentifier = 0,
+          },
+      .fgsmobileidentity.guti =
+          {
+              .typeofidentity = FGS_MOBILE_IDENTITY_5G_GUTI,
+              .mccdigit1 = 0,
+              .mccdigit2 = 0,
+              .mccdigit3 = 1,
+              .mncdigit1 = 0,
+              .mncdigit2 = 1,
+              .mncdigit3 = 0xF,
+              .amfregionid = 2,
+              .amfsetid = 1,
+              .amfpointer = 1,
+              .tmsi = 0xB0207806,
+          },
+  };
+
+  const uint8_t expected_encoded_data[] = {0x01, 0x00, 0x0B, 0xF2, 0x00, 0xF1, 0x10, 0x02, 0x00, 0x41, 0xB0, 0x20, 0x78, 0x06};
+  uint8_t buffer[64] = {0};
+
+  int encoded_length = encode_fgs_deregistration_request_ue_originating(&original_msg, buffer, sizeof(buffer));
+  AssertFatal(encoded_length == sizeof(expected_encoded_data),
+              "Unexpected encoded Deregistration Request length: %d\n",
+              encoded_length);
+  AssertFatal(memcmp(buffer, expected_encoded_data, sizeof(expected_encoded_data)) == 0,
+              "Deregistration Request encoding mismatch\n");
 }
 
 /**
@@ -696,6 +740,7 @@ int main()
   // Tests list
   test_regression_registration_accept();
   test_service_request();
+  test_deregistration_request_ue_originating();
   test_service_accept();
   test_service_reject();
   test_registration_reject();
