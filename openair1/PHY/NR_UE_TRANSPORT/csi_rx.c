@@ -323,6 +323,7 @@ static bool nr_csi_rs_ri_pmi_sinr(int nb_antennas_rx,
                                   int osz,
                                   const c16_t ch_freq[][N_ports][osz],
                                   const fapi_nr_dl_config_csirs_pdu_rel15_t *cfg,
+                                  int num_re_cdm,
                                   uint32_t noise,
                                   uint8_t *rank_indicator,
                                   nr_csi_pmi_t *pmi,
@@ -356,6 +357,9 @@ static bool nr_csi_rs_ri_pmi_sinr(int nb_antennas_rx,
   }
   if (num_h_vectors == 0)
     return false;
+  // the LS estimate is summed over the num_re_cdm REs of a CDM group (the OCC removes the other ports) while the noise
+  // is per RE: the covariance per RE is R / num_re_cdm^2
+  const int num_re = num_h_vectors * num_re_cdm * num_re_cdm;
 
   int rank = 1;
   int sinr_dB = 0;
@@ -365,7 +369,7 @@ static bool nr_csi_rs_ri_pmi_sinr(int nb_antennas_rx,
                                           nb_antennas_rx,
                                           cfg->ri_restriction,
                                           &R[0][0],
-                                          num_h_vectors,
+                                          num_re,
                                           noise,
                                           cfg->codebook_subset,
                                           &rank,
@@ -380,7 +384,7 @@ static bool nr_csi_rs_ri_pmi_sinr(int nb_antennas_rx,
   } else {
     // RI not reported: rank 1
     const uint8_t ri_restriction = cfg->measurement_bitmap & (1 << 1) ? cfg->ri_restriction : 1;
-    if (!nr_csi_ri_port_selection(ports, nb_antennas_rx, ri_restriction, &R[0][0], num_h_vectors, noise, &rank, &sinr_dB)) {
+    if (!nr_csi_ri_port_selection(ports, nb_antennas_rx, ri_restriction, &R[0][0], num_re, noise, &rank, &sinr_dB)) {
       LOG_W(NR_PHY, "RI: no rank of %d ports allowed by RI restriction 0x%02x\n", N_ports, ri_restriction);
       return false;
     }
@@ -645,6 +649,7 @@ void nr_ue_csi_rs_procedures(PHY_VARS_NR_UE *ue,
                                        frame_parms->ofdm_symbol_size,
                                        csi_rs_estimated_channel_freq,
                                        csirs_config_pdu,
+                                       (mapping_parms.kprime + 1) * (mapping_parms.lprime + 1),
                                        noise > 0 ? noise : 1,
                                        &rank_indicator,
                                        &pmi,
