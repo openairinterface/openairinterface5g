@@ -2619,7 +2619,8 @@ static void configure_maccellgroup(NR_UE_MAC_INST_t *mac, const NR_MAC_CellGroup
             if (i < src_v1700->schedulingRequestToAddModListExt_v1700->list.count) {
               const NR_SchedulingRequestToAddModExt_v1700_t *sr_v1700 = src_v1700->schedulingRequestToAddModListExt_v1700->list.array[i];
               if (sr_v1700->sr_ProhibitTimer_v1700) {
-                target_ms = 192 + 64 * *sr_v1700->sr_ProhibitTimer_v1700;
+                const long timer = *sr_v1700->sr_ProhibitTimer_v1700;
+                target_ms = timer == NR_SchedulingRequestToAddModExt_v1700__sr_ProhibitTimer_v1700_ms1082 ? 1082 : 192 + 64 * timer;
               }
             }
           }
