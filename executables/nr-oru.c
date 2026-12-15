@@ -255,8 +255,16 @@ static bool ul_calendar_park(ul_calendar_t *cal, ORU_t *oru, const ul_job_t *job
   return false;
 }
 
-// Dispatch the next `count` symbols of a job, one FFT job per symbol (it dispatches the beam items
-// itself, so the per-antenna FFTs are computed once).
+// A job's antenna_id is a beam output stream in codebook mode, else (passthrough, SRS) a physical RX antenna.
+static bool ul_job_antenna_valid(const ORU_t *oru, const ul_job_t *job)
+{
+  const int nb_streams = oru->ul_codebook.nb_fh_streams;
+  const int max = nb_streams > 0 && !job->srs ? nb_streams : oru->ru->nb_rx;
+  return job->antenna_id >= 0 && job->antenna_id < max;
+}
+
+// Dispatch the next `count` symbols of a job: one FFT item per symbol. Its FFT tasks share the used RX antennas, and
+// the task that finishes the last FFT dispatches the beam items, so the per-antenna FFTs are computed once.
 static void ul_calendar_dispatch(work_q_t *beam_q, work_q_t *fft_q, ORU_t *oru, const ul_job_t *job, int symbols_sent, int count)
 {
   const int sym = job->symbol + symbols_sent;
@@ -269,6 +277,18 @@ static void ul_calendar_dispatch(work_q_t *beam_q, work_q_t *fft_q, ORU_t *oru, 
 // due symbol. Jobs more than a slot late are dropped (their radio data is long gone).
 static void ul_calendar_add(ul_calendar_t *cal, work_q_t *beam_q, work_q_t *fft_q, ORU_t *oru, uint64_t reader_abs, const ul_job_t *job)
 {
+  if (!ul_job_antenna_valid(oru, job)) {
+    RATELIMIT(UL_CAL_ERR_LOG_RATELIMIT, {
+      LOG_W(PHY,
+            "[ORU south] UL job %d.%d.%d: antenna/stream %d out of range (srs %d), dropping\n",
+            job->frame,
+            job->slot_in_frame,
+            job->symbol,
+            job->antenna_id,
+            job->srs);
+    });
+    return;
+  }
   const int slots_per_frame = oru->ru->nr_frame_parms->slots_per_frame;
   const uint64_t job_abs = ul_cal_abs_symbol(job->frame, job->slot_in_frame, job->symbol, slots_per_frame);
   const int64_t diff = ul_cal_symbol_diff(job_abs, reader_abs, slots_per_frame);
@@ -304,8 +324,8 @@ static void ul_calendar_add(ul_calendar_t *cal, work_q_t *beam_q, work_q_t *fft_
 }
 
 // Per-symbol tick: dispatch one symbol of every job parked on the current symbol's entry, re-park
-// multi-symbol continuations on the next symbol's entry. The symbol's whole job set goes into ONE
-// FFT job - the per-antenna FFTs are computed once and every job (section) of the symbol shares them.
+// multi-symbol continuations on the next symbol's entry. The symbol's whole job set goes into one FFT item - the
+// per-antenna FFTs are computed once and every job (section) of the symbol shares them.
 static void ul_calendar_tick(ul_calendar_t *cal, work_q_t *beam_q, work_q_t *fft_q, ORU_t *oru, uint64_t reader_abs)
 {
   const int idx = reader_abs % (UL_CAL_SLOTS * NR_SYMBOLS_PER_SLOT);
@@ -323,7 +343,7 @@ static void ul_calendar_tick(ul_calendar_t *cal, work_q_t *beam_q, work_q_t *fft
     entry->active = false;
   }
   if (nb_batch > 0) {
-    // All jobs on this entry are due at the entry's own symbol - decode it for the FFT job.
+    // All jobs on this entry are due at the entry's own symbol - decode it for the FFT item.
     const int sym_per_slot = NR_SYMBOLS_PER_SLOT;
     const int slots_per_frame = oru->ru->nr_frame_parms->slots_per_frame;
     const uint64_t per_frame = (uint64_t)slots_per_frame * sym_per_slot;
@@ -1029,16 +1049,7 @@ static void receive_pusch(ORU_t *oru, int frame, int slot, int symbol, ul_job_t 
   // SRS goes to the DU per RX antenna, after the FFT and before the combine: the DU estimates H from it
   const bool beamforming = cb->nb_fh_streams > 0 && !job->srs;
 
-  if (beamforming) {
-    // Codebook mode: the section's eaxc is the beam output stream, not a physical antenna.
-    if (aarx < 0 || aarx >= cb->nb_fh_streams) {
-      LOG_W(PHY, "[ORU south] receive_pusch: UL beam stream %d exceeds nb_fh_streams %d, dropping\n", aarx, cb->nb_fh_streams);
-      return;
-    }
-  } else if (aarx < 0 || aarx >= ru->nb_rx) {
-    LOG_W(PHY, "[ORU south] receive_pusch: invalid antenna_id %d\n", aarx);
-    return;
-  }
+  DevAssert(ul_job_antenna_valid(oru, job)); // ul_calendar_add() drops the others
 
   // The job's PRBs [re0, re1) of the band: contiguous in the fftshifted FFT windows
   const int nbins = fp->N_RB_UL * NR_NB_SC_PER_RB;
@@ -1087,24 +1098,19 @@ static void receive_pusch(ORU_t *oru, int frame, int slot, int symbol, ul_job_t 
 #define UL_WORK_QUEUE_DEPTH (UL_CAL_JOBS_PER_SYMBOL * 16)
 #define UL_FFT_QUEUE_DEPTH 32 // FFT items: one per symbol; a few symbols of margin
 
+typedef struct ul_fft_item_s ul_fft_item_t;
+
 typedef struct {
-  ORU_t *oru;
-  int frame;
-  int slot;
-  int symbol;
+  ul_fft_item_t *fft; // the symbol's FFT item: its windows, and the ref this job releases on completion
   ul_job_t job;
-  work_q_t *queue;
-  const c16_t *ant_fft[ORU_CODEBOOK_MAX_NB_TX]; // this symbol's per-antenna FFT windows
-  void *fft_slot; // the FFT item whose refs this job releases on completion
 } ul_work_item_t;
 
-// One FFT job per symbol: computes each RX antenna's FFT once, then dispatches the symbol's UL
-// jobs (one per C-Plane section) as beam items. The per-antenna windows live in this item's own queue slot
-// (payload after the fixed fields, 32-byte aligned - work_q slots are 32-byte aligned). Beam jobs
-// reference them via item pointers, and the slot is released by its last reader (refs), not by
-// the FFT job itself - so an FFT job arriving late for an overdue symbol computes into its own
-// slot and can never clobber a live one.
-typedef struct {
+// One FFT item per symbol: computes each RX antenna's FFT once, then dispatches the symbol's UL jobs (one per C-Plane
+// section) as beam items. Up to one FFT task per pool thread takes the antennas one by one from ant[]. The per-antenna
+// windows live in this item's own queue slot (payload after the fixed fields, 32-byte aligned - work_q slots are
+// 32-byte aligned). Every task that reads the slot (FFT or beam) holds a ref, and the last one releases the slot - so
+// an FFT task arriving late for an overdue symbol computes into its own slot and can never clobber a live one.
+struct ul_fft_item_s {
   ORU_t *oru;
   int frame;
   int slot;
@@ -1112,10 +1118,14 @@ typedef struct {
   work_q_t *queue;      // the FFT queue this item lives in (for work_q_done)
   work_q_t *beam_queue; // where the beam jobs go
   int nb_jobs;
-  _Atomic(int) refs; // beam jobs outstanding on this slot; the last one returns it
+  int nb_ffts; // number of RX antennas in ant[]
+  _Atomic(int) refs; // tasks (FFT and beam) that still read this slot; the last one returns it
+  _Atomic(int) next_fft; // next index in ant[] to take
+  _Atomic(int) ffts_left; // FFTs not finished yet; the task that finishes the last one dispatches the beam jobs
+  uint8_t ant[ORU_CODEBOOK_MAX_NB_TX]; // RX antennas to FFT
   ul_job_t jobs[UL_CAL_JOBS_PER_SYMBOL];
   c16_t ant_fft[] __attribute__((aligned(32))); // nb_rx * ofdm_symbol_size samples
-} ul_fft_item_t;
+};
 
 // Total size of an FFT item including its per-antenna FFT payload (the queue's element size).
 static size_t ul_fft_item_size(size_t payload_bytes)
@@ -1123,89 +1133,104 @@ static size_t ul_fft_item_size(size_t payload_bytes)
   return sizeof(ul_fft_item_t) + payload_bytes;
 }
 
-static void ul_worker_pool_task(void *args)
+// Release one task's reference on the symbol's FFT slot. Read the queue before the decrement - the item is alive while
+// refs >= 1, and the last reader frees it right after.
+static void ul_fft_release(ul_fft_item_t *fft)
 {
-  ul_work_item_t *item = args;
-  receive_pusch(item->oru, item->frame, item->slot, item->symbol, &item->job, item->ant_fft);
-  // Read fft_slot before releasing the beam slot: after work_q_done() a producer may reuse it.
-  ul_fft_item_t *fft = item->fft_slot;
-  work_q_done(item->queue, item);
-  if (fft != NULL) {
-    // Release the symbol's FFT slot: its payload stays alive until the last beam job that
-    // references it has finished. Read the queue before the decrement - the item is alive while
-    // refs >= 1, and the last reader frees it right after.
-    work_q_t *q = fft->queue;
-    if (atomic_fetch_sub(&fft->refs, 1) == 1) {
-      work_q_done(q, fft);
-    }
+  work_q_t *q = fft->queue;
+  if (atomic_fetch_sub(&fft->refs, 1) == 1) {
+    work_q_done(q, fft);
   }
 }
 
-// The FFT worker: one FFT per RX antenna for the symbol, then hand each of the symbol's UL jobs
-// to the beam path. The payload lives in this item's own queue slot until the last beam job
-// releases it (refs), so the slot is safe to reference from every pushed beam item.
-static void ul_fft_pool_task(void *args)
+// Run one of the symbol's UL jobs on the symbol's per-antenna FFT windows.
+static void ul_run_job(ul_fft_item_t *fft, ul_job_t *job)
 {
-  ul_fft_item_t *item = args;
-  ORU_t *oru = item->oru;
-  RU_t *ru = oru->ru;
-  NR_DL_FRAME_PARMS *fp = ru->nr_frame_parms;
-  const int nb_rx = ru->nb_rx;
-  const int n = fp->ofdm_symbol_size;
-
-  // Codebook mode combines every RX antenna; passthrough only reads the antennas its jobs name.
-  bool used[nb_rx];
-  const bool beamforming = oru->codebook.nb_fh_streams > 0;
-  for (int a = 0; a < nb_rx; a++)
-    used[a] = beamforming;
-  for (int i = 0; i < item->nb_jobs; i++) {
-    const int a = item->jobs[i].antenna_id;
-    if (a >= 0 && a < nb_rx)
-      used[a] = true;
-  }
-  // Window offset, N_TA and frame-boundary wrap all inside nr_symbol_fep_ul_shifted(); its output is the band in
-  // PRB order at [0, N_RB_UL * 12) of each window.
-  for (int a = 0; a < nb_rx; a++) {
-    if (!used[a])
-      continue;
-    nr_symbol_fep_ul_shifted(fp, (c16_t *)ru->common.rxdata[a], &item->ant_fft[a * n], item->symbol, item->slot, ru->N_TA_offset);
-  }
-
-  item->refs = item->nb_jobs; // plain store: readers only exist after the pushes below
+  const int n = fft->oru->ru->nr_frame_parms->ofdm_symbol_size;
   const c16_t *ant_fft[ORU_CODEBOOK_MAX_NB_TX];
-  for (int a = 0; a < nb_rx; a++) {
-    ant_fft[a] = &item->ant_fft[a * n];
-  }
+  for (int a = 0; a < fft->oru->ru->nb_rx; a++)
+    ant_fft[a] = &fft->ant_fft[a * n];
+  receive_pusch(fft->oru, fft->frame, fft->slot, fft->symbol, job, ant_fft);
+}
 
-  work_q_t *q = item->beam_queue;
-  for (int i = 0; i < item->nb_jobs; i++) {
-    ul_work_item_t beam = {
-        .oru = oru,
-        .frame = item->frame,
-        .slot = item->slot,
-        .symbol = item->symbol,
-        .job = item->jobs[i],
-        .queue = q,
-        .fft_slot = item,
-    };
-    memcpy(beam.ant_fft, ant_fft, nb_rx * sizeof(const c16_t *));
-    void *slot = work_q_push(q, &beam);
+static void ul_worker_pool_task(void *args)
+{
+  ul_work_item_t *item = args;
+  ul_fft_item_t *fft = item->fft;
+  ul_run_job(fft, &item->job);
+  work_q_done(fft->beam_queue, item);
+  ul_fft_release(fft);
+}
+
+// Hand each of the symbol's UL jobs to the beam path once all antenna FFTs are done. Each beam job holds a ref on the
+// item, so its payload stays alive until the last one has finished. The last job runs here: it saves one pool
+// hand-off (wakeup) on the UL send time (Ta4).
+static void ul_dispatch_beams(ul_fft_item_t *item)
+{
+  ORU_t *oru = item->oru;
+  atomic_fetch_add(&item->refs, item->nb_jobs); // the calling FFT task's own ref keeps the item alive
+  const int last = item->nb_jobs - 1;
+  for (int i = 0; i < last; i++) {
+    void *slot = work_q_push(item->beam_queue, &(ul_work_item_t){.fft = item, .job = item->jobs[i]});
     if (slot == NULL) {
       __atomic_fetch_add(&oru->ul_dropped_jobs, 1, __ATOMIC_RELAXED);
-      // This push never reached a worker: release the slot ourselves.
-      if (atomic_fetch_sub(&item->refs, 1) == 1) {
-        work_q_done(item->queue, item);
-      }
+      // This push never reached a worker: release its ref ourselves.
+      ul_fft_release(item);
       continue;
     }
     pushTpool(oru->ru->threadPool, (task_t){.args = slot, .func = ul_worker_pool_task});
   }
-  // NB: the FFT item's own slot is released by its last beam job (or the drop path above), not here.
+  ul_run_job(item, &item->jobs[last]);
+  ul_fft_release(item);
 }
 
-// Push one FFT job for a symbol: the FFT worker computes the RX antennas' FFTs once and then
-// dispatches the symbol's UL jobs as beam items (one FFT per antenna per symbol, shared by all
-// beams and sections).
+// Take the symbol's RX antennas one by one and FFT them until none is left. The task that finishes the last FFT
+// dispatches the beam jobs.
+static void ul_fft_pool_task(void *args)
+{
+  ul_fft_item_t *item = args;
+  RU_t *ru = item->oru->ru;
+  NR_DL_FRAME_PARMS *fp = ru->nr_frame_parms;
+  for (int i; (i = atomic_fetch_add(&item->next_fft, 1)) < item->nb_ffts;) {
+    const int a = item->ant[i];
+    // Window offset, N_TA and frame-boundary wrap all inside nr_symbol_fep_ul_shifted(); its output is the band in
+    // PRB order at [0, N_RB_UL * 12) of each window.
+    nr_symbol_fep_ul_shifted(fp,
+                             (c16_t *)ru->common.rxdata[a],
+                             &item->ant_fft[a * fp->ofdm_symbol_size],
+                             item->symbol,
+                             item->slot,
+                             ru->N_TA_offset);
+    // seq_cst: the task that finishes the last FFT sees every other FFT output
+    if (atomic_fetch_sub(&item->ffts_left, 1) == 1)
+      ul_dispatch_beams(item);
+  }
+  ul_fft_release(item); // this task's own ref
+}
+
+// RX antennas whose FFT the symbol's jobs read: all of them in codebook mode (the combine reads every antenna), else
+// the antennas the jobs name. Every job names a valid antenna (ul_calendar_add()), so the count is at least 1.
+static int ul_fft_antennas(const ORU_t *oru, const ul_job_t *jobs, int nb_jobs, uint8_t ant[ORU_CODEBOOK_MAX_NB_TX])
+{
+  const int nb_rx = oru->ru->nb_rx;
+  const bool all = oru->ul_codebook.nb_fh_streams > 0;
+  bool used[nb_rx];
+  for (int a = 0; a < nb_rx; a++)
+    used[a] = all;
+  if (!all) {
+    for (int i = 0; i < nb_jobs; i++)
+      used[jobs[i].antenna_id] = true;
+  }
+  int nb_ffts = 0;
+  for (int a = 0; a < nb_rx; a++) {
+    if (used[a])
+      ant[nb_ffts++] = a;
+  }
+  return nb_ffts;
+}
+
+// Push the FFT item for a symbol and its FFT tasks: they compute the RX antennas' FFTs once and then dispatch the
+// symbol's UL jobs as beam items (one FFT per antenna per symbol, shared by all beams and sections).
 static void dispatch_ul_fft(work_q_t *fft_q,
                             work_q_t *beam_q,
                             ORU_t *oru,
@@ -1215,6 +1240,7 @@ static void dispatch_ul_fft(work_q_t *fft_q,
                             const ul_job_t *jobs,
                             int nb_jobs)
 {
+  DevAssert(nb_jobs > 0);
   const size_t payload = (size_t)oru->ru->nb_rx * oru->ru->nr_frame_parms->ofdm_symbol_size * sizeof(c16_t);
   const size_t item_size = ul_fft_item_size(payload);
   uint8_t src[item_size]; // VLA: work_q_push copies a full element into its own slot
@@ -1228,6 +1254,13 @@ static void dispatch_ul_fft(work_q_t *fft_q,
   item->beam_queue = beam_q;
   item->nb_jobs = nb_jobs;
   memcpy(item->jobs, jobs, nb_jobs * sizeof(ul_job_t));
+  item->nb_ffts = ul_fft_antennas(oru, jobs, nb_jobs, item->ant);
+  DevAssert(item->nb_ffts > 0);
+  item->ffts_left = item->nb_ffts;
+  // At most one FFT task per pool thread; one task if the pool runs tasks inline (no thread).
+  tpool_t *pool = oru->ru->threadPool;
+  const int nb_tasks = pool->len_thr == 0 ? 1 : min(item->nb_ffts, (int)pool->len_thr);
+  item->refs = nb_tasks;
 
   void *slot_ptr = work_q_push(fft_q, src);
   if (slot_ptr == NULL) {
@@ -1240,7 +1273,8 @@ static void dispatch_ul_fft(work_q_t *fft_q,
     });
     return;
   }
-  pushTpool(oru->ru->threadPool, (task_t){.args = slot_ptr, .func = ul_fft_pool_task});
+  for (int t = 0; t < nb_tasks; t++)
+    pushTpool(pool, (task_t){.args = slot_ptr, .func = ul_fft_pool_task});
 }
 
 // O-RU-specific TX thread: TDD-aware (skips writes in UL slots) and uses a simpler
@@ -1405,8 +1439,9 @@ void *oru_south_read_thread(void *arg)
   AssertFatal(work_q_alloc(&beam_queue, UL_WORK_QUEUE_DEPTH, sizeof(ul_work_item_t)),
               "[ORU south] failed to allocate UL work queue\n");
 
-  // One FFT job per symbol computes each RX antenna's FFT once and dispatches the symbol's beam
-  // jobs; the FFT payload lives in the job's own queue slot (refcounted).
+  // One FFT item per symbol, shared by up to one FFT task per pool thread: each RX antenna's FFT is computed once, and
+  // the task that finishes the last FFT dispatches the symbol's beam jobs; the FFT payload lives in the item's own queue
+  // slot (refcounted).
   AssertFatal(ru->nb_rx <= ORU_CODEBOOK_MAX_NB_TX, "nb_rx %d exceeds maximum %d\n", ru->nb_rx, ORU_CODEBOOK_MAX_NB_TX);
   work_q_t fft_queue;
   const size_t fft_payload = (size_t)ru->nb_rx * fp->ofdm_symbol_size * sizeof(c16_t);
