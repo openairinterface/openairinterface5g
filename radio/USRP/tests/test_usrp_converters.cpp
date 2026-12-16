@@ -21,7 +21,9 @@ constexpr bool HOST_IS_BIG_ENDIAN = false;
 static int16_t compute_expected_rx(int16_t val, int shift, bool swap_bytes)
 {
   if (swap_bytes) {
-    val = (val << 8) | ((val >> 8) & 0x00FF);
+    uint16_t bits = static_cast<uint16_t>(val);
+    bits = (bits << 8) | (bits >> 8);
+    std::memcpy(&val, &bits, sizeof(val));
   }
   // Arithmetic right shift
   return val >> shift;
@@ -30,10 +32,11 @@ static int16_t compute_expected_rx(int16_t val, int shift, bool swap_bytes)
 // Helper to manually compute expected TX conversion
 static int16_t compute_expected_tx(int16_t val, int shift, bool swap_bytes)
 {
-  val = val << shift;
+  uint16_t bits = static_cast<uint16_t>(val) << shift;
   if (swap_bytes) {
-    val = (val << 8) | ((val >> 8) & 0x00FF);
+    bits = (bits << 8) | (bits >> 8);
   }
+  std::memcpy(&val, &bits, sizeof(val));
   return val;
 }
 
@@ -353,6 +356,60 @@ TEST_F(UsrpConvertersTest, RxConverterShift2)
       for (size_t num_s : sample_counts) {
         run_rx_test("sc16_item32_le", 2, swap_bytes_le, /*swap_iq=*/true, off_in, off_out, num_s);
         run_rx_test("sc16_item32_be", 2, swap_bytes_be, /*swap_iq=*/false, off_in, off_out, num_s);
+      }
+    }
+  }
+}
+
+TEST_F(UsrpConvertersTest, ScalarTailNegativeSamples)
+{
+  static const int16_t input[] = {-32768, -32767, -2049, -2048, -9, -1, 0, 1, 2047, 2048, 32767, -16384, -128, -2};
+  struct FormatSpec {
+    const char* name;
+    bool swap_bytes;
+    bool swap_iq;
+  };
+  const FormatSpec formats[] = {
+      {"sc16_item32_le", HOST_IS_BIG_ENDIAN, true},
+      {"sc16_item32_be", !HOST_IS_BIG_ENDIAN, false},
+      {"sc16_chdr", false, false},
+  };
+
+  for (int shift : {4, 2}) {
+    register_oai_converters(shift);
+    for (const auto& fmt : formats) {
+      uhd::convert::id_type rx_id;
+      rx_id.input_format = fmt.name;
+      rx_id.num_inputs = 1;
+      rx_id.output_format = "sc16_oai";
+      rx_id.num_outputs = 1;
+      auto rx_conv = uhd::convert::get_converter(rx_id)();
+      ASSERT_TRUE(rx_conv);
+
+      uhd::convert::id_type tx_id;
+      tx_id.input_format = "sc16_oai";
+      tx_id.num_inputs = 1;
+      tx_id.output_format = fmt.name;
+      tx_id.num_outputs = 1;
+      auto tx_conv = uhd::convert::get_converter(tx_id)();
+      ASSERT_TRUE(tx_conv);
+
+      for (size_t num_samples : {size_t{1}, size_t{3}, size_t{7}}) {
+        int16_t rx_out[14] = {};
+        int16_t tx_out[14] = {};
+        rx_conv->conv(uhd::ref_vector<const void*>(input), uhd::ref_vector<void*>(rx_out), num_samples);
+        tx_conv->conv(uhd::ref_vector<const void*>(input), uhd::ref_vector<void*>(tx_out), num_samples);
+
+        for (size_t s = 0; s < num_samples; ++s) {
+          int16_t exp_r, exp_i, exp_w0, exp_w1;
+          compute_expected_pair(input[2 * s], input[2 * s + 1], shift, fmt.swap_bytes, fmt.swap_iq, exp_r, exp_i);
+          EXPECT_EQ(rx_out[2 * s], exp_r);
+          EXPECT_EQ(rx_out[2 * s + 1], exp_i);
+
+          compute_expected_tx_pair(input[2 * s], input[2 * s + 1], 4, fmt.swap_bytes, fmt.swap_iq, exp_w0, exp_w1);
+          EXPECT_EQ(tx_out[2 * s], exp_w0);
+          EXPECT_EQ(tx_out[2 * s + 1], exp_w1);
+        }
       }
     }
   }

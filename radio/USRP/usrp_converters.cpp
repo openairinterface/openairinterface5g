@@ -5,6 +5,7 @@
 #include <uhd/convert.hpp>
 #include <string>
 #include <utility>
+#include <cstring>
 #include <simde/x86/avx512.h>
 #include "usrp_converters.hpp"
 
@@ -144,7 +145,9 @@ class sc16_oai_rx_converter : public uhd::convert::converter {
       for (; j < total_ints; ++j) {
         int16_t val = src[j];
         if (SwapBytes) {
-          val = (val << 8) | ((val >> 8) & 0x00FF);
+          const uint16_t bits = static_cast<uint16_t>(val);
+          const uint16_t swapped = (bits << 8) | (bits >> 8);
+          std::memcpy(&val, &swapped, sizeof(val));
         }
         dest[j] = val >> Shift;
       }
@@ -251,11 +254,11 @@ class sc16_oai_tx_converter : public uhd::convert::converter {
       }
 #endif
       for (; j < total_ints; ++j) {
-        int16_t val = src[j] << Shift;
+        uint16_t val = static_cast<uint16_t>(src[j]) << Shift;
         if (SwapBytes) {
-          val = (val << 8) | ((val >> 8) & 0x00FF);
+          val = (val << 8) | (val >> 8);
         }
-        dest[j] = val;
+        std::memcpy(&dest[j], &val, sizeof(val));
       }
 
       swap_iq_pairs<SwapIQ>(dest, total_ints);
