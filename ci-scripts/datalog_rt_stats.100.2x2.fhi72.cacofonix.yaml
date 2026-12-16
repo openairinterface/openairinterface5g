@@ -6,12 +6,12 @@ ColNames :
   - Average vs Reference Deviation (Reference Value; Acceptability Deviation Threshold)
 Ref :
   tx_fhaul : 73.0
-  L1 gNB TX procedures : 212.0
-  DLSCH encoding : 109.0
-  L1 Rx processing : 920.0
-  UL segments decoding : 73.0
-  Slot Indication : 14.3
-  PUSCH inner-receiver : 739.4
+  L1 gNB TX procedures : 240.0
+  DLSCH encoding : 140.0
+  L1 Rx processing : 780.5
+  UL segments decoding : 56.0
+  Slot Indication : 12.0
+  PUSCH inner-receiver : 511.0
 DeviationThreshold :
   tx_fhaul : 0.25
   L1 gNB TX procedures : 0.25
