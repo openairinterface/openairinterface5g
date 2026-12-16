@@ -1166,11 +1166,11 @@ int nr_rx_pusch_group_tp(PHY_VARS_gNB *gNB,
   // capped (nr_2layer_log2_maxh) instead of tracking the channel amplitude without bound.
   if (total_layers == 2 && gNB->pusch_mimo_rx == NR_PUSCH_RX_MMSE)
     log2_maxh =
-        nr_2layer_log2_maxh(avgs) + nr_mmse_llr_maxh_off(rel15_ul_ref->qam_mod_order) + log2_approx(num_sp_streams >> 1);
+        nr_2layer_log2_maxh(avgs, rel15_ul_ref->qam_mod_order, true) + nr_mmse_llr_maxh_off(rel15_ul_ref->qam_mod_order) + log2_approx(num_sp_streams >> 1);
   else if (total_layers == 2)
     // 2-layer ML / L-best: mod-order-dependent LLR-hotness offset (a uniform -2 tuned for 256QAM
     // over-heats the lower orders and loses the ML gain) plus the antenna-gain term. Same table as the UE.
-    log2_maxh = nr_2layer_log2_maxh(avgs)
+    log2_maxh = nr_2layer_log2_maxh(avgs, rel15_ul_ref->qam_mod_order, false)
                           + nr_ml_llr_maxh_off(rel15_ul_ref->qam_mod_order, gNB->pusch_mimo_rx == NR_PUSCH_RX_LBEST)
                           + log2_approx(num_sp_streams >> 1);
   else

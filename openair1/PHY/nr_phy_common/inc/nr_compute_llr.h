@@ -33,9 +33,12 @@ int nr_mmse_llr_maxh_off(int mod_order);
 /**
  * @brief Channel-level part of log2_maxh for the 2-layer receivers: (log2 avgs) / 2 up to the
  * nominal input level, the full log2 avgs above it, so a hotter input cannot overflow the
- * quadratic 2-layer metrics. Add the receiver offset and the antenna-gain term.
+ * quadratic 2-layer metrics. The ML / L-best cap applies from 64QAM up: QPSK/16QAM
+ * metrics have headroom and lose precision (weak RX antennas) with the extra shift. The MMSE Gram
+ * inverse overflows at any order, so it is capped for all. Add the receiver offset and
+ * the antenna-gain term.
  */
-int nr_2layer_log2_maxh(int avgs);
+int nr_2layer_log2_maxh(int avgs, int mod_order, bool mmse);
 
 void nr_compute_llr(c16_t *rxdataF_comp,
                     c16_t *ch_mag,

@@ -51,9 +51,14 @@ int nr_mmse_llr_maxh_off(int mod_order)
 // were tuned at (log2 avgs ~ 18 in nr_ulsim). Above that level, track the full log2 avgs, which holds
 // the input level constant. nr_ulsim -K, fixed noise floor, 4 RX 64QAM MCS 27 L-best: UE power
 // +12 dB took the first-round BLER from 0.19 to 0.95 with (log2 avgs) / 2 alone, and to 0 with the cap.
-int nr_2layer_log2_maxh(int avgs)
+// ML / L-best at QPSK/16QAM keep (log2 avgs) / 2: the metrics have headroom, and the extra shift only
+// costs precision on weak RX antennas (nr_ulsim -J, 16QAM L-best). The MMSE Gram inverse overflows at
+// every order and is always capped.
+int nr_2layer_log2_maxh(int avgs, int mod_order, bool mmse)
 {
   const int l = log2_approx(avgs);
+  if (!mmse && mod_order < 6)
+    return l >> 1;
   return max(l >> 1, l - NR_2LAYER_LOG2_AVGS_NOMINAL / 2);
 }
 
