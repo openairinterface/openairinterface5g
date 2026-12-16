@@ -722,6 +722,8 @@ int main(int argc, char *argv[])
   gNB->chest_time = chest_type[1];
 
   phy_init_nr_gNB(gNB);
+  // the BER check reads the PUSCH LLRs after phy_procedures_gNB_uespec_RX(): keep them out of its stack
+  init_nr_gNB_pusch_llr_pool(gNB);
   /* RU handles rxdataF, and gNB just has a pointer. Here, we don't have an RU,
    * so we need to allocate that memory as well. */
   for (i = 0; i < n_rx; i++)
@@ -1514,72 +1516,6 @@ int main(int argc, char *argv[])
         }
 
         if (n_trials == 1 && round == 0) {
-          __attribute__((unused)) int off = ((nb_rb & 1) == 1) ? 4 : 0;
-
-          LOG_M("chestF0.m",
-                "chF0",
-                &pusch_vars->ul_ch_estimates[0][start_symbol * gNB->frame_parms.ofdm_symbol_size],
-                gNB->frame_parms.ofdm_symbol_size,
-                1,
-                1 | log_format);
-
-          LOG_M("rxsigF0_comp.m",
-                "rxsF0_comp",
-                &pusch_vars->rxdataF_comp[0][start_symbol * (off + (NR_NB_SC_PER_RB * pusch_pdu->rb_size))],
-                nb_symb_sch * (off + (NR_NB_SC_PER_RB * pusch_pdu->rb_size)),
-                1,
-                1 | log_format);
-
-          if (precod_nbr_layers == 2) {
-            LOG_M("chestF3.m",
-                  "chF3",
-                  &pusch_vars->ul_ch_estimates[3][start_symbol * gNB->frame_parms.ofdm_symbol_size],
-                  gNB->frame_parms.ofdm_symbol_size,
-                  1,
-                  1 | log_format);
-
-            LOG_M("rxsigF1_comp.m",
-                  "rxsF1_comp",
-                  &pusch_vars->rxdataF_comp[1][start_symbol * (off + (NR_NB_SC_PER_RB * pusch_pdu->rb_size))],
-                  nb_symb_sch * (off + (NR_NB_SC_PER_RB * pusch_pdu->rb_size)),
-                  1,
-                  1 | log_format);
-          }
-
-          if (precod_nbr_layers == 4) {
-            LOG_M("chestF5.m",
-                  "chF5",
-                  &pusch_vars->ul_ch_estimates[5][start_symbol * gNB->frame_parms.ofdm_symbol_size],
-                  gNB->frame_parms.ofdm_symbol_size,
-                  1,
-                  1 | log_format);
-            LOG_M("chestF10.m",
-                  "chF10",
-                  &pusch_vars->ul_ch_estimates[10][start_symbol * gNB->frame_parms.ofdm_symbol_size],
-                  gNB->frame_parms.ofdm_symbol_size,
-                  1,
-                  1 | log_format);
-            LOG_M("chestF15.m",
-                  "chF15",
-                  &pusch_vars->ul_ch_estimates[15][start_symbol * gNB->frame_parms.ofdm_symbol_size],
-                  gNB->frame_parms.ofdm_symbol_size,
-                  1,
-                  1 | log_format);
-
-            LOG_M("rxsigF2_comp.m",
-                  "rxsF2_comp",
-                  &pusch_vars->rxdataF_comp[2][start_symbol * (off + (NR_NB_SC_PER_RB * pusch_pdu->rb_size))],
-                  nb_symb_sch * (off + (NR_NB_SC_PER_RB * pusch_pdu->rb_size)),
-                  1,
-                  1 | log_format);
-            LOG_M("rxsigF3_comp.m",
-                  "rxsF3_comp",
-                  &pusch_vars->rxdataF_comp[3][start_symbol * (off + (NR_NB_SC_PER_RB * pusch_pdu->rb_size))],
-                  nb_symb_sch * (off + (NR_NB_SC_PER_RB * pusch_pdu->rb_size)),
-                  1,
-                  1 | log_format);
-          }
-
           LOG_M("rxsigF0_llr.m",
                 "rxsF0_llr",
                 &pusch_vars->ulsch_llrs[0],

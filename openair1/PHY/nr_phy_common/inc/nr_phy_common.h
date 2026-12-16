@@ -52,15 +52,17 @@ void nr_codeword_scrambling(uint8_t *in,
                             uint32_t n_RNTI,
                             uint32_t* out);
 void nr_codeword_unscrambling(int16_t* llr, uint32_t size, uint8_t q, uint32_t Nid, uint32_t n_RNTI);
-void nr_codeword_unscrambling_init(int16_t *s, uint32_t size, uint8_t q, uint32_t Nid, uint32_t n_RNTI);
+/// scrambling sequence of a codeword of size bits, as bits in 32-bit words (a gold_cache() entry of the calling thread)
+const uint32_t *nr_codeword_scrambling_gold(uint32_t size, uint8_t q, uint32_t Nid, uint32_t n_RNTI);
+/// expands nwords words of a scrambling sequence into s, +1 or -1 per bit (32 * nwords values, s 16 bytes aligned)
+void nr_codeword_unscrambling_expand(const uint32_t *seq, int nwords, int16_t *s);
 void init_byte2m128i(void);
 void freq2time(uint16_t ofdm_symbol_size, int16_t *freq_signal, int16_t *time_signal);
 int nr_idft_prescale_shift(const c16_t *x, int n);
 void nr_est_delay(int ofdm_symbol_size, const c16_t *ls_est, c16_t *ch_estimates_time, delay_t *delay);
 unsigned int nr_get_tx_amp(int power_dBm, int power_max_dBm, int total_nb_rb, int nb_rb);
 void nr_fo_compensation(double fo_Hz, int samples_per_ms, int sample_offset, const c16_t *rxdata_in, c16_t *rxdata_out, int size);
-void nr_channel_level(const int symbol,
-                      const int size_est,
+void nr_channel_level(const int size_est,
                       const c16_t ch_estimates_ext[][size_est],
                       const int nb_rx,
                       int32_t avg[nb_rx],

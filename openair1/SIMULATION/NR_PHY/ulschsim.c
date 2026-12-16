@@ -496,11 +496,14 @@ int main(int argc, char **argv)
   // one, each is decoded again alone (one per decoder call): the outcome (CRC passed or not) and the payload of the
   // transport blocks that passed must be the same. The code blocks of a failed transport block are not compared: a decoder
   // may stop decoding them once one has failed, depending on the thread timing.
+  const int n_llr = 8 * ((3 * 8 * 6144) + 12);
   AssertFatal(nb_tb >= 1 && nb_tb <= gNB->max_nb_pusch, "-T %d: 1 to %d transport blocks\n", nb_tb, gNB->max_nb_pusch);
   int ulsch_ids[nb_tb];
   for (int k = 0; k < nb_tb; k++) {
     ulsch_ids[k] = k;
     gNB->ulsch[k].harq_pid = 0;
+    // the LLRs are written here, not by the PUSCH demodulation that takes them from the gNB slot pool
+    alloc_nr_gNB_pusch_llrs(&gNB->pusch_vars[k], n_llr);
   }
   const int max_tb_bytes = max_TBS >> 3;
   uint8_t *b_together = calloc_or_fail(nb_tb, max_tb_bytes);
@@ -624,6 +627,8 @@ int main(int argc, char **argv)
   free(UE);
 
   abortTpool(&gNB->threadPool);
+  for (int k = 0; k < nb_tb; k++)
+    free_nr_gNB_pusch_llrs(&gNB->pusch_vars[k]);
   phy_free_nr_gNB(gNB);
   free(RC.gNB[0]);
   free(RC.gNB);
