@@ -6,6 +6,7 @@
 #include <string>
 #include <unistd.h>
 #include <vector>
+#include <algorithm>
 extern "C" {
 #include "shm_td_iq_channel.h"
 }
