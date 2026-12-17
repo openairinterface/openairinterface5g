@@ -41,7 +41,7 @@ void do_pdcp_data_ind(const protocol_ctxt_t *const ctxt_pP,
 
 static instance_t init_gtp(const char *ip, uint16_t port)
 {
-  openAddr_t iface = {0};
+  openAddr_t iface = {};
   DevAssert(strlen(ip) <= sizeof(iface.originHost));
   strcpy(iface.originHost, ip);
   snprintf(iface.originService, sizeof(iface.originService), "%d", port);
@@ -51,7 +51,7 @@ static instance_t init_gtp(const char *ip, uint16_t port)
 
 static in_addr_t get_addr(const char *ip)
 {
-  in_addr_t addr = {0};
+  in_addr_t addr = {};
   inet_pton(AF_INET, ip, &addr);
   return addr;
 }
@@ -246,7 +246,7 @@ TEST(nrup, transfer_user_data_allow_synced)
  * Report Polling, DBS hit/leave 0, and timer refresh when DBS changed. */
 TEST(nrup, dds_precheck_poll_and_zero)
 {
-  nr_up_dds_t st = {0};
+  nr_up_dds_t st = {};
   /* Initial DDDS: first report always */
   EXPECT_TRUE(nr_up_data_delivery_status_precheck(&st, 1000, false));
   EXPECT_TRUE(st.has_last_report);

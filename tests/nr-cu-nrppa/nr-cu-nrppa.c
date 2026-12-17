@@ -608,7 +608,7 @@ void *rrc_gnb_task(void *args_p)
           free(nas->nas_pdu.buf);
         }
         break;
-      case NRPPA_TRP_INFORMATION_REQ:
+      case NRPPA_TRP_INFORMATION_REQ: {
         nrppa_trp_information_req_t *trp_req = &NRPPA_TRP_INFORMATION_REQ(msg_p);
         LOG_I(NR_RRC, "Received NRPPA_TRP_INFORMATION_REQ transaction_id %d\n", trp_req->transaction_id);
         msg_p_resp = itti_alloc_new_message(TASK_RRC_GNB, 0, NRPPA_TRP_INFORMATION_RESP);
@@ -616,7 +616,8 @@ void *rrc_gnb_task(void *args_p)
         LOG_I(NR_RRC, "Sending NRPPA_TRP_INFORMATION_RESP to TASK_NRPPA\n");
         itti_send_msg_to_task(TASK_NRPPA, 0, msg_p_resp);
         break;
-      case NRPPA_POSITIONING_INFORMATION_REQ:
+      }
+      case NRPPA_POSITIONING_INFORMATION_REQ: {
         nrppa_positioning_information_req_t *pos_req = &NRPPA_POSITIONING_INFORMATION_REQ(msg_p);
         LOG_I(NR_RRC, "Received NRPPA_POSITIONING_INFORMATION_REQ transaction_id %d\n", pos_req->transaction_id);
         msg_p_resp = itti_alloc_new_message(TASK_RRC_GNB, 0, NRPPA_POSITIONING_INFORMATION_RESP);
@@ -624,7 +625,8 @@ void *rrc_gnb_task(void *args_p)
         LOG_I(NR_RRC, "Sending NRPPA_POSITIONING_INFORMATION_RESP to TASK_NRPPA\n");
         itti_send_msg_to_task(TASK_NRPPA, 0, msg_p_resp);
         break;
-      case NRPPA_POSITIONING_ACTIVATION_REQ:
+      }
+      case NRPPA_POSITIONING_ACTIVATION_REQ: {
         nrppa_positioning_activation_req_t *req = &NRPPA_POSITIONING_ACTIVATION_REQ(msg_p);
         LOG_I(NR_RRC, "Received NRPPA_POSITIONING_ACTIVATION_REQ transaction_id %d\n", req->transaction_id);
         msg_p_resp = itti_alloc_new_message(TASK_RRC_GNB, 0, NRPPA_POSITIONING_ACTIVATION_RESP);
@@ -633,7 +635,8 @@ void *rrc_gnb_task(void *args_p)
         itti_send_msg_to_task(TASK_NRPPA, 0, msg_p_resp);
         free_nrppa_positioning_activation_request(req);
         break;
-      case NRPPA_MEASUREMENT_REQ:
+      }
+      case NRPPA_MEASUREMENT_REQ: {
         nrppa_measurement_req_t *m_req = &NRPPA_MEASUREMENT_REQ(msg_p);
         LOG_I(NR_RRC, "Received NRPPA_MEASUREMENT_REQ transaction_id %d\n", m_req->transaction_id);
         msg_p_resp = itti_alloc_new_message(TASK_RRC_GNB, 0, NRPPA_MEASUREMENT_RESP);
@@ -642,6 +645,7 @@ void *rrc_gnb_task(void *args_p)
         itti_send_msg_to_task(TASK_NRPPA, 0, msg_p_resp);
         free_nrppa_measurement_request(m_req);
         break;
+      }
       default:
         LOG_E(NR_RRC, "[gNB %ld] Received unexpected message %s\n", instance, msg_name_p);
         break;

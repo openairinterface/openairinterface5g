@@ -923,6 +923,7 @@ static inline __attribute__((always_inline)) int16x4x2_t cmac0_prec4(int16x4x2_t
   return produ;
 }
 
+#ifndef __ARM_FEATURE_QRDMX
 static inline __attribute__((always_inline)) int16x4x2_t cmac_prec4(int16x4x2_t y, int16x4x2_t x, int16x4_t wr, int16x4_t wi)
 {
   const int16x4x2_t produ = cmac0_prec4(x, wr, wi);
@@ -931,6 +932,7 @@ static inline __attribute__((always_inline)) int16x4x2_t cmac_prec4(int16x4x2_t 
   y.val[1] = vqadd_s16(y.val[1], produ.val[1]);
   return y;
 }
+#endif
 
 #ifdef __ARM_FEATURE_QRDMX
 /* Interleaved counterpart, ARMv8.1 only: 4 REs per call as |Re Im| pairs.  The two halves

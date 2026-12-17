@@ -58,12 +58,9 @@ int server_start(short port) {
   int ret = setsockopt(listen_sock, SOL_SOCKET, SO_REUSEADDR, &enable, sizeof(int));
   AssertFatal(!ret, "%s", strerror(errno));
   struct sockaddr_in addr = {
-sin_family:
-    AF_INET,
-sin_port:
-    htons(port),
-sin_addr:
-    { s_addr: INADDR_ANY }
+      .sin_family = AF_INET,
+      .sin_port = htons(port),
+      .sin_addr = {.s_addr = INADDR_ANY},
   };
   bind(listen_sock, (struct sockaddr *)&addr, sizeof(addr));
   ret = listen(listen_sock, 5);
@@ -75,12 +72,9 @@ int client_start(char *IP, short port) {
   int sock = socket(AF_INET, SOCK_STREAM, 0);
   AssertFatal(sock >= 0, "%s", strerror(errno));
   struct sockaddr_in addr = {
-sin_family:
-    AF_INET,
-sin_port:
-    htons(port),
-sin_addr:
-    { s_addr: INADDR_ANY }
+      .sin_family = AF_INET,
+      .sin_port = htons(port),
+      .sin_addr = {.s_addr = INADDR_ANY},
   };
   addr.sin_addr.s_addr = inet_addr(IP);
   bool connected=false;

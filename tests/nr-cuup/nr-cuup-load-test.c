@@ -45,8 +45,9 @@ instance_t *N3GTPUInst = NULL; /* CU-UP */
 /* @brief Dummy function to pass a fptr to ITTI for staring RRC queue, without
  * actually handling any messages. Functions called by main() will send/receive
  * ITTI messages to E1, as if it was RRC. */
-static void *cuup_tester_rrc(void *)
+static void *cuup_tester_rrc(void *arg)
 {
+  UNUSED(arg);
   itti_mark_task_ready(TASK_RRC_GNB);
   LOG_I(GNB_APP, "created RRC queue\n");
   return NULL;

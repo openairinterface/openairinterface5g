@@ -2080,7 +2080,7 @@ SVE2_TARGET static void sve2_dft8192_q15(const c16_t *s, c16_t *d)
 #endif
 
 SVE2_TARGET
-    __attribute__((noinline, noclone)) static void sve2_large_r8_q15(const c16_t *src, c16_t *dst, int N, sve2_q15_child_fn_t child)
+SVE2_LARGE_NOIPA static void sve2_large_r8_q15(const c16_t *src, c16_t *dst, int N, sve2_q15_child_fn_t child)
 {
   sve2_large_pow2_twiddle_t *tw = sve2_large_twiddle_get(N);
   SVE2_ASSERT(tw && tw->initialized, "Missing SVE2 large radix-8 state N=%d\n", N);

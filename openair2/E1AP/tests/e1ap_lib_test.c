@@ -161,8 +161,8 @@ static void test_bearer_context_setup_request(void)
   };
 
   security_indication_t security = {
-    .confidentialityProtectionIndication = E1AP_ConfidentialityProtectionIndication_required,
-    .integrityProtectionIndication = E1AP_IntegrityProtectionIndication_required,
+    .confidentialityProtectionIndication = SECURITY_REQUIRED,
+    .integrityProtectionIndication = SECURITY_REQUIRED,
     .maxIPrate = E1AP_MaxIPrate_max_UErate,
   };
 
@@ -302,7 +302,7 @@ static void test_bearer_context_setup_failure(void)
   e1ap_bearer_context_setup_failure_t orig = {
       .gNB_cu_cp_ue_id = 0x1234,
       .gNB_cu_up_ue_id = malloc_or_fail(sizeof(*orig.gNB_cu_up_ue_id)),
-      .cause.type = E1AP_Cause_PR_radioNetwork,
+      .cause.type = E1AP_CAUSE_RADIO_NETWORK,
       .cause.value = 11,
   };
   *orig.gNB_cu_up_ue_id = 0x5678;

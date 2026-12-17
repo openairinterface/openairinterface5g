@@ -151,13 +151,13 @@ void nr_mac_rrc_meas_ind_ue(module_id_t module_id,
 
 TEST(test_init_ra, four_step_cbra)
 {
-  NR_UE_MAC_INST_t mac = {0};
+  NR_UE_MAC_INST_t mac = {};
   RA_config_t *ra = &mac.ra;
-  NR_RACH_ConfigCommon_t nr_rach_ConfigCommon = {0};
-  NR_RACH_ConfigGeneric_t rach_ConfigGeneric = {0};
-  NR_RACH_ConfigDedicated_t rach_ConfigDedicated = {0};
-  NR_UE_UL_BWP_t current_bwp = {0};
-  NR_UE_DL_BWP_t dl_bwp = {0};
+  NR_RACH_ConfigCommon_t nr_rach_ConfigCommon = {};
+  NR_RACH_ConfigGeneric_t rach_ConfigGeneric = {};
+  NR_RACH_ConfigDedicated_t rach_ConfigDedicated = {};
+  NR_UE_UL_BWP_t current_bwp = {};
+  NR_UE_DL_BWP_t dl_bwp = {};
   mac.current_UL_BWP = &current_bwp;
   mac.current_DL_BWP = &dl_bwp;
   mac.mib_ssb = 0;
@@ -186,12 +186,12 @@ TEST(test_init_ra, four_step_cbra)
 
 TEST(test_init_ra, four_step_cfra)
 {
-  NR_UE_MAC_INST_t mac = {0};
+  NR_UE_MAC_INST_t mac = {};
   RA_config_t *ra = &mac.ra;
-  NR_RACH_ConfigCommon_t nr_rach_ConfigCommon = {0};
-  NR_RACH_ConfigGeneric_t rach_ConfigGeneric = {0};
-  NR_UE_UL_BWP_t current_bwp = {0};
-  NR_UE_DL_BWP_t dl_bwp = {0};
+  NR_RACH_ConfigCommon_t nr_rach_ConfigCommon = {};
+  NR_RACH_ConfigGeneric_t rach_ConfigGeneric = {};
+  NR_UE_UL_BWP_t current_bwp = {};
+  NR_UE_DL_BWP_t dl_bwp = {};
   mac.current_UL_BWP = &current_bwp;
   mac.current_DL_BWP = &dl_bwp;
   mac.mib_ssb = 0;
@@ -209,8 +209,8 @@ TEST(test_init_ra, four_step_cfra)
   mac.frame_structure.numb_slots_frame = 20;
   mac.frequency_range = FR1;
 
-  NR_RACH_ConfigDedicated_t rach_ConfigDedicated = {0};
-  NR_CFRA_t cfra = {0};
+  NR_RACH_ConfigDedicated_t rach_ConfigDedicated = {};
+  NR_CFRA_t cfra = {};
   rach_ConfigDedicated.cfra = &cfra;
   ra->rach_ConfigDedicated = &rach_ConfigDedicated;
 
@@ -225,10 +225,10 @@ TEST(test_init_ra, four_step_cfra)
 // contention-free RA on the second of two SSBs, one SSB per RO: the UE has to take the second RO
 TEST(test_ra_resource_selection, four_step_cfra_second_ssb)
 {
-  NR_UE_MAC_INST_t mac = {0};
+  NR_UE_MAC_INST_t mac = {};
   RA_config_t *ra = &mac.ra;
-  NR_RACH_ConfigCommon_t nr_rach_ConfigCommon = {0};
-  NR_UE_UL_BWP_t current_bwp = {0};
+  NR_RACH_ConfigCommon_t nr_rach_ConfigCommon = {};
+  NR_UE_UL_BWP_t current_bwp = {};
   long scs = 0;
   current_bwp.scs = scs;
   nr_rach_ConfigCommon.msg1_SubcarrierSpacing = &scs;
@@ -248,13 +248,13 @@ TEST(test_ra_resource_selection, four_step_cfra_second_ssb)
 
   NR_CFRA_SSB_Resource_t res[2] = {{.ssb = 0, .ra_PreambleIndex = 60}, {.ssb = 1, .ra_PreambleIndex = 61}};
   NR_CFRA_SSB_Resource_t *res_list[2] = {&res[0], &res[1]};
-  NR_CFRA_t cfra = {0};
+  NR_CFRA_t cfra = {};
   std::remove_pointer_t<decltype(cfra.resources.choice.ssb)> ssb_res = {};
   ssb_res.ssb_ResourceList.list.array = res_list;
   ssb_res.ssb_ResourceList.list.count = 2;
   cfra.resources.present = NR_CFRA__resources_PR_ssb;
   cfra.resources.choice.ssb = &ssb_res;
-  NR_RACH_ConfigDedicated_t rach_ConfigDedicated = {0};
+  NR_RACH_ConfigDedicated_t rach_ConfigDedicated = {};
   rach_ConfigDedicated.cfra = &cfra;
   ra->rach_ConfigDedicated = &rach_ConfigDedicated;
   ra->ra_type = RA_4_STEP;

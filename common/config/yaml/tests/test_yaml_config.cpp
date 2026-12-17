@@ -47,7 +47,7 @@ TEST(yaml_config, yaml_get_existing_values) {
   EXPECT_EQ(config_yaml_init(cfg), 0);
 
   // Testing paremters present in the test node
-  paramdef_t p = {0};
+  paramdef_t p = {};
   for (auto i = 1; i <= 3; i++) {
     sprintf(p.optname, "%s%d", "value", i);
     uint16_t value;
@@ -71,7 +71,7 @@ TEST(yaml_config, yaml_get_non_existing_values) {
   EXPECT_EQ(config_yaml_init(cfg), 0);
 
   // Testing parameters not present in the test node
-  paramdef_t p = {0};
+  paramdef_t p = {};
   for (auto i = 4; i <= 5; i++) {
     sprintf(p.optname, "%s%d", "value", i);
     uint16_t value;
@@ -94,7 +94,7 @@ TEST(yaml_config, test_high_recusion) {
   EXPECT_EQ(config_yaml_init(cfg), 0);
 
   // Testing paremters present in the test node
-  paramdef_t p = {0};
+  paramdef_t p = {};
   for (auto i = 1; i <= 3; i++) {
     sprintf(p.optname, "%s%d", "value", i);
     uint16_t value;
@@ -115,9 +115,9 @@ TEST(yaml_config, test_list) {
   cfg->cfgP[0] = strdup("test_list.yaml");
   EXPECT_EQ(config_yaml_init(cfg), 0);
 
-  paramlist_def_t param_list = {0};
+  paramlist_def_t param_list = {};
   sprintf(param_list.listname, "%s", "test");
-  paramdef_t params[3] = {0};
+  paramdef_t params[3] = {};
   uint16_t value[3];
   for (auto i = 0; i < 3; i++) {
     sprintf(params[i].optname, "%s%d", "value", i+1);
@@ -143,7 +143,7 @@ TEST(yaml_config, test_string_auto_alloc) {
   cfg->cfgP[0] = strdup("test_string.yaml");
   EXPECT_EQ(config_yaml_init(cfg), 0);
 
-  paramdef_t param = {0};
+  paramdef_t param = {};
   param.type = TYPE_STRING;
   param.strptr = nullptr;
   sprintf(param.optname, "%s", "stringvalue");
@@ -166,7 +166,7 @@ TEST(yaml_config, test_string_no_realloc) {
   cfg->cfgP[0] = strdup("test_string.yaml");
   EXPECT_EQ(config_yaml_init(cfg), 0);
 
-  paramdef_t param = {0};
+  paramdef_t param = {};
   param.type = TYPE_STRING;
   param.strptr = nullptr;
   sprintf(param.optname, "%s", "stringvalue");
@@ -191,7 +191,7 @@ TEST(yaml_config, test_string_pointer_available) {
   cfg->cfgP[0] = strdup("test_string.yaml");
   EXPECT_EQ(config_yaml_init(cfg), 0);
 
-  paramdef_t param = {0};
+  paramdef_t param = {};
   param.type = TYPE_STRING;
   param.strptr = nullptr;
   sprintf(param.optname, "%s", "stringvalue");
@@ -217,7 +217,7 @@ TEST(yaml_config, test_string_default_value) {
   cfg->cfgP[0] = strdup("test_string.yaml");
   EXPECT_EQ(config_yaml_init(cfg), 0);
 
-  paramdef_t param = {0};
+  paramdef_t param = {};
   param.type = TYPE_STRING;
   param.strptr = nullptr;
   sprintf(param.optname, "%s", "stringvalue");
@@ -244,7 +244,7 @@ TEST(yaml_config, test_stringlist) {
   cfg->cfgP[0] = strdup("test_string.yaml");
   EXPECT_EQ(config_yaml_init(cfg), 0);
 
-  paramdef_t param = {0};
+  paramdef_t param = {};
   param.type = TYPE_STRINGLIST;
   param.strptr = nullptr;
   sprintf(param.optname, "%s", "stringlist");
@@ -270,7 +270,7 @@ TEST(yaml_config, test_list_of_mappings) {
   cfg->cfgP[0] = strdup("test_list_of_mappings.yml");
   EXPECT_EQ(config_yaml_init(cfg), 0);
 
-  paramdef_t param = {0};
+  paramdef_t param = {};
   param.type = TYPE_STRINGLIST;
   param.strlistptr = nullptr;
   sprintf(param.optname, "%s", "list");
@@ -302,7 +302,7 @@ TEST(yaml_config, test_int_array) {
   cfg->cfgP[0] = strdup("test_int_array.yaml");
   EXPECT_EQ(config_yaml_init(cfg), 0);
 
-  paramdef_t param = {0};
+  paramdef_t param = {};
   param.type = TYPE_INTARRAY;
   param.iptr = nullptr;
   sprintf(param.optname, "%s", "array");
@@ -346,13 +346,13 @@ TEST(yaml_config, test_read_mapping_as_list) {
   EXPECT_EQ(config_yaml_init(cfg), 0);
   char cfgstring[] = "fhi_72";
 
-  paramlist_def_t pl = {0};
+  paramlist_def_t pl = {};
   strncpy(pl.listname, cfgstring, sizeof(pl.listname) - 1);
   config_yaml_getlist(cfg, &pl, NULL, 0, /* prefix */ NULL);
   EXPECT_NE(pl.numelt, 0);
   EXPECT_EQ(pl.numelt, 3);
 
-  paramdef_t params[4] = {0};
+  paramdef_t params[4] = {};
   for (auto i = 0U; i < sizeofArray(params); i++) {
     sprintf(params[i].optname, "%s%d", "element_", i+1);
     params[i].type = TYPE_STRING;
@@ -402,7 +402,7 @@ TEST(yaml_config, yaml_read_str_as_int) {
   EXPECT_EQ(config_yaml_init(cfg), 0);
 
   // Testing paremters present in the test node
-  paramdef_t p = {0};
+  paramdef_t p = {};
   uint16_t value;
   p.type = TYPE_UINT16;
   p.u16ptr = &value;

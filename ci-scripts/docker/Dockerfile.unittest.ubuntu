@@ -29,6 +29,7 @@ RUN --mount=type=cache,target=/root/.cache/ccache/ \
     --mount=type=cache,target=/root/.cache/cpm/ \
     cmake .. -GNinja \
       -DENABLE_TESTS=ON -DOAI_ZMQ=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+      -DCMAKE_C_FLAGS=-Werror -DCMAKE_CXX_FLAGS=-Werror \
       -DSANITIZE_ADDRESS=True -DOAI_VRTSIM_TAPS_CLIENT=ON -DOAI_RU_FRONTHAUL=ON \
     && \
     ninja && \

@@ -151,10 +151,10 @@ class VRTSTapsTest : public ::testing::TestWithParam<TapsAntParams> {
  protected:
   configmodule_interface_t *cfg1 = nullptr;
   configmodule_interface_t *cfg2 = nullptr;
-  openair0_device_t server_device = {0};
-  openair0_device_t client_device = {0};
-  openair0_config_t server_config = {0};
-  openair0_config_t client_config = {0};
+  openair0_device_t server_device = {};
+  openair0_device_t client_device = {};
+  openair0_config_t server_config = {};
+  openair0_config_t client_config = {};
   std::string server_taps_url;
   std::string client_taps_url;
   std::string descriptor_path;

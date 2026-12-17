@@ -244,6 +244,13 @@ if(CMAKE_C_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang
   if(HAS_WDEFAULT_CONST_INIT_FIELD_UNSAFE)
     set(commonOpts "${commonOpts} -Wno-default-const-init-field-unsafe")
   endif()
+  # GCC accepts C++ VLAs with no warning; clang treats them as an extension and
+  # errors under -Werror (-Wvla-cxx-extension). Opt into the same extension.
+  include(CheckCXXCompilerFlag)
+  check_cxx_compiler_flag(-Wno-vla-cxx-extension HAS_WNO_VLA_CXX_EXTENSION)
+  if(HAS_WNO_VLA_CXX_EXTENSION)
+    set(commonOpts "${commonOpts} -Wno-vla-cxx-extension")
+  endif()
 endif()
 
 if (ENABLE_LDPC_CUDA)
@@ -2184,7 +2191,11 @@ if(ENABLE_TESTS)
       NAME benchmark
       GITHUB_REPOSITORY google/benchmark
       VERSION 1.9.0
-      OPTIONS "BENCHMARK_ENABLE_TESTING OFF" "BENCHMARK_ENABLE_WERROR OFF"
+      OPTIONS
+        "BENCHMARK_ENABLE_TESTING OFF"
+        "BENCHMARK_ENABLE_WERROR OFF"
+        "CMAKE_CXX_FLAGS ${CMAKE_CXX_FLAGS} -Wno-error"
+        "CMAKE_C_FLAGS ${CMAKE_C_FLAGS} -Wno-error"
     )
   endif()
 endif()

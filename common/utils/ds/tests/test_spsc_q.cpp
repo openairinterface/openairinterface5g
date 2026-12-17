@@ -61,7 +61,7 @@ bool count(const void *data, void *user)
 TEST(spsc_q, iterator) {
   spsc_q_t rb;
   EXPECT_TRUE(spsc_q_alloc(&rb, 10, sizeof(int)));
-  int n = 8;
+  constexpr int n = 8;
   for (int i = 0; i < n; ++i)
     EXPECT_TRUE(spsc_q_put(&rb, &i, sizeof(i)));
 
