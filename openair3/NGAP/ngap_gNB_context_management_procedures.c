@@ -47,6 +47,13 @@ int ngap_ue_context_release_complete(instance_t instance,
     return -1;
   }
 
+  if (ue_context_p->amf_ue_ngap_id == NGAP_AMF_UE_NGAP_ID_UNSET) {
+    /* AMF UE NGAP ID not received yet (TS 38.413 §10.6), so the mandatory IE in
+     * §9.2.2.6 cannot be filled: release the NGAP UE context locally */
+    ngap_ue_context_local_release(&(ngap_ue_local_release_t){.gNB_ue_ngap_id = ue_release_complete_p->gNB_ue_ngap_id});
+    return 0;
+  }
+
   /* Prepare the NGAP message to encode */
   pdu.present = NGAP_NGAP_PDU_PR_successfulOutcome;
   asn1cCalloc(pdu.choice.successfulOutcome, head);
@@ -142,6 +149,17 @@ int ngap_ue_context_release_req(instance_t instance,
     NGAP_UE_CONTEXT_RELEASE_COMMAND(msg).gNB_ue_ngap_id = ue_release_req_p->gNB_ue_ngap_id;
     itti_send_msg_to_task(TASK_RRC_GNB, ngap_gNB_instance_p->instance, msg);
     return -1;
+  }
+
+  if (ue_context_p->amf_ue_ngap_id == NGAP_AMF_UE_NGAP_ID_UNSET) {
+    /* AMF UE NGAP ID not received yet (TS 38.413 §10.6), so the mandatory IE in
+     * §9.2.2.4 cannot be filled: release the UE in RRC directly. The NGAP UE
+     * context is freed on UE Context Release Complete. */
+    NGAP_WARN("UE %u: no AMF UE NGAP ID, releasing the UE without UE Context Release Request\n", ue_release_req_p->gNB_ue_ngap_id);
+    MessageDef *msg = itti_alloc_new_message(TASK_NGAP, 0, NGAP_UE_CONTEXT_RELEASE_COMMAND);
+    NGAP_UE_CONTEXT_RELEASE_COMMAND(msg).gNB_ue_ngap_id = ue_release_req_p->gNB_ue_ngap_id;
+    itti_send_msg_to_task(TASK_RRC_GNB, ngap_gNB_instance_p->instance, msg);
+    return 0;
   }
 
   /* Prepare the NGAP message to encode */
