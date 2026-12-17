@@ -290,7 +290,8 @@ These modes of operation are supported:
     * XnAP UE Context Release
     * XnAP Handover Cancel
   - Message encoding/decoding (with unit tests) for Xn Handover Success, Xn RAN
-    Paging and Xn Retrieve UE Context request/response/failure
+    Paging, Xn Retrieve UE Context request/response/failure, Xn Early Status
+    Transfer and Xn Conditional Handover Cancel
 - Interface with RRC
 - Multiple Xn peers per gNB
 - No Xn-U (no data forwarding during handover)
