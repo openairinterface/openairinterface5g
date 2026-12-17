@@ -775,6 +775,31 @@ typedef struct {
 } nr_ue_paging_cfg_t;
 
 /*!\brief Top level UE MAC structure */
+#define NR_UE_MAX_PRS_GNBS 12
+#define NR_UE_MAX_PRS_RESOURCES 64
+
+typedef struct {
+  uint16_t sequence_id;
+  uint8_t comb_offset;
+  uint8_t num_symbols;
+  uint8_t first_symbol;
+  uint16_t slot_offset;
+} nr_ue_prs_resource_t;
+
+/// DL PRS resource set
+typedef struct {
+  uint32_t period;
+  uint32_t offset;
+  uint8_t repetition;
+  uint8_t time_gap;
+  uint8_t comb_size;
+  uint16_t num_rb;
+  uint16_t start_rb;
+  uint8_t cp_type;
+  uint8_t num_resources;
+  nr_ue_prs_resource_t resource[];
+} nr_ue_prs_config_t;
+
 typedef struct NR_UE_MAC_INST_s {
   module_id_t ue_id;
   NR_UE_L2_STATE_t state;
@@ -795,6 +820,8 @@ typedef struct NR_UE_MAC_INST_s {
   NR_ControlResourceSet_t *coreset0;
   NR_SearchSpace_t *search_space_zero;
   NR_UE_DL_BWP_t *current_DL_BWP;
+  nr_ue_prs_config_t **prs_config;
+  int prs_num_gnbs;
   NR_UE_UL_BWP_t *current_UL_BWP;
 
   bool harq_ACK_SpatialBundlingPUCCH;

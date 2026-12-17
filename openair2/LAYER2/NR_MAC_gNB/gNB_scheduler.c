@@ -206,6 +206,9 @@ void gNB_dlsch_ulsch_scheduler(gNB_MAC_INST *gNB, nr_cell_sched_t *cell, frame_t
   // Schedule CSI-RS transmission
   nr_csirs_scheduling(gNB, cell, frame, slot, &sched_info->DL_req);
 
+  // This schedules PRS, after CSI-RS to check that they do not overlap
+  nr_schedule_prs(gNB, cell, frame, slot, &sched_info->DL_req);
+
   // Schedule CSI measurement reporting
   nr_csi_meas_reporting(gNB, cell, frame, slot);
 

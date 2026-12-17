@@ -58,7 +58,7 @@
 #include "utils.h"
 #include "x2ap_messages_types.h"
 #include "gnb_config_common.h"
-#include "positioning_nr_paramdef.h"
+#include "trp_info_nr_paramdef.h"
 #include "f1ap_cu_task.h"
 #include "openair3/NRPPA/nrppa_gNB_config.h"
 
@@ -657,117 +657,124 @@ void RCconfig_verify(configmodule_interface_t *cfg, ngran_node_t node_type)
   /* other possible verifications: PNF, VNF, CU-CP, CU-UP, ...? */
 }
 
-void RCconfig_nr_prs(void)
+// NR-DL-PRS-Periodicity-and-ResourceSetSlotOffset-r16 (TS 37.355): 2^mu * {4, 5, 8, 10, ..., 10240} slots
+static bool check_prs_period(uint32_t period, int scs)
 {
-  uint16_t  j = 0, k = 0;
-  prs_config_t *prs_config = NULL;
-  char str[7][100] = {0};
-
-  AssertFatal(RC.gNB != NULL, "gNB context is null, cannot complete PRS configuration\n");
-
-  GET_PARAMS_LIST(PRS_ParamList, PRS_Params, PRS_PARAMS_DESC, CONFIG_STRING_PRS_CONFIG, NULL);
-
-  if (PRS_ParamList.numelt > 0) {
-    for (j = 0; j < RC.nb_nr_L1_inst; j++) {
-      AssertFatal(RC.gNB[j] != NULL, "gNB L1 instance is null at index %d, cannot complete L1 configuration\n", j);
-
-      RC.gNB[j]->prs_vars.NumPRSResources = *(PRS_ParamList.paramarray[j][NUM_PRS_RESOURCES].uptr);
-      for (k = 0; k < RC.gNB[j]->prs_vars.NumPRSResources; k++)
-      {
-        prs_config = &RC.gNB[j]->prs_vars.prs_cfg[k];
-        prs_config->PRSResourceSetPeriod[0]  = PRS_ParamList.paramarray[j][PRS_RESOURCE_SET_PERIOD_LIST].uptr[0];
-        prs_config->PRSResourceSetPeriod[1]  = PRS_ParamList.paramarray[j][PRS_RESOURCE_SET_PERIOD_LIST].uptr[1];
-        // per PRS resources parameters
-        prs_config->SymbolStart              = PRS_ParamList.paramarray[j][PRS_SYMBOL_START_LIST].uptr[k];
-        prs_config->NumPRSSymbols            = PRS_ParamList.paramarray[j][PRS_NUM_SYMBOLS_LIST].uptr[k];
-        prs_config->REOffset                 = PRS_ParamList.paramarray[j][PRS_RE_OFFSET_LIST].uptr[k];
-        prs_config->PRSResourceOffset        = PRS_ParamList.paramarray[j][PRS_RESOURCE_OFFSET_LIST].uptr[k];
-        prs_config->NPRSID                   = PRS_ParamList.paramarray[j][PRS_ID_LIST].uptr[k];
-        // Common parameters to all PRS resources
-        prs_config->NumRB                    = *(PRS_ParamList.paramarray[j][PRS_NUM_RB].uptr);
-        prs_config->RBOffset                 = *(PRS_ParamList.paramarray[j][PRS_RB_OFFSET].uptr);
-        prs_config->CombSize                 = *(PRS_ParamList.paramarray[j][PRS_COMB_SIZE].uptr);
-        prs_config->PRSResourceRepetition    = *(PRS_ParamList.paramarray[j][PRS_RESOURCE_REPETITION].uptr);
-        prs_config->PRSResourceTimeGap       = *(PRS_ParamList.paramarray[j][PRS_RESOURCE_TIME_GAP].uptr);
-        prs_config->MutingBitRepetition      = *(PRS_ParamList.paramarray[j][PRS_MUTING_BIT_REPETITION].uptr);
-        for (int l = 0; l < PRS_ParamList.paramarray[j][PRS_MUTING_PATTERN1_LIST].numelt; l++)
-        {
-          prs_config->MutingPattern1[l]      = PRS_ParamList.paramarray[j][PRS_MUTING_PATTERN1_LIST].uptr[l];
-          if (k == 0) // print only for 0th resource
-            snprintf(str[5]+strlen(str[5]),sizeof(str[5])-strlen(str[5]),"%d, ",prs_config->MutingPattern1[l]);
-        }
-        for (int l = 0; l < PRS_ParamList.paramarray[j][PRS_MUTING_PATTERN2_LIST].numelt; l++)
-        {
-          prs_config->MutingPattern2[l]      = PRS_ParamList.paramarray[j][PRS_MUTING_PATTERN2_LIST].uptr[l];
-          if (k == 0) // print only for 0th resource
-            snprintf(str[6]+strlen(str[6]),sizeof(str[6])-strlen(str[6]),"%d, ",prs_config->MutingPattern2[l]);
-        }
-
-        // print to buffer
-        snprintf(str[0]+strlen(str[0]),sizeof(str[0])-strlen(str[0]),"%d, ",prs_config->SymbolStart);
-        snprintf(str[1]+strlen(str[1]),sizeof(str[1])-strlen(str[1]),"%d, ",prs_config->NumPRSSymbols);
-        snprintf(str[2]+strlen(str[2]),sizeof(str[2])-strlen(str[2]),"%d, ",prs_config->REOffset);
-        snprintf(str[3]+strlen(str[3]),sizeof(str[3])-strlen(str[3]),"%d, ",prs_config->PRSResourceOffset);
-        snprintf(str[4]+strlen(str[4]),sizeof(str[4])-strlen(str[4]),"%d, ",prs_config->NPRSID);
-      } // for k
-
-      prs_config = &RC.gNB[j]->prs_vars.prs_cfg[0];
-      LOG_I(PHY, "-----------------------------------------\n");
-      LOG_I(PHY, "PRS Config for gNB_id %d @ %p\n", j, prs_config);
-      LOG_I(PHY, "-----------------------------------------\n");
-      LOG_I(PHY, "NumPRSResources \t%d\n", RC.gNB[j]->prs_vars.NumPRSResources);
-      LOG_I(PHY, "PRSResourceSetPeriod \t[%d, %d]\n", prs_config->PRSResourceSetPeriod[0], prs_config->PRSResourceSetPeriod[1]);
-      LOG_I(PHY, "NumRB \t\t\t%d\n", prs_config->NumRB);
-      LOG_I(PHY, "RBOffset \t\t%d\n", prs_config->RBOffset);
-      LOG_I(PHY, "CombSize \t\t%d\n", prs_config->CombSize);
-      LOG_I(PHY, "PRSResourceRepetition \t%d\n", prs_config->PRSResourceRepetition);
-      LOG_I(PHY, "PRSResourceTimeGap \t%d\n", prs_config->PRSResourceTimeGap);
-      LOG_I(PHY, "MutingBitRepetition \t%d\n", prs_config->MutingBitRepetition);
-      LOG_I(PHY, "SymbolStart \t\t[%s\b\b]\n", str[0]);
-      LOG_I(PHY, "NumPRSSymbols \t\t[%s\b\b]\n", str[1]);
-      LOG_I(PHY, "REOffset \t\t[%s\b\b]\n", str[2]);
-      LOG_I(PHY, "PRSResourceOffset \t[%s\b\b]\n", str[3]);
-      LOG_I(PHY, "NPRS_ID \t\t[%s\b\b]\n", str[4]);
-      LOG_I(PHY, "MutingPattern1 \t\t[%s\b\b]\n", str[5]);
-      LOG_I(PHY, "MutingPattern2 \t\t[%s\b\b]\n", str[6]);
-      LOG_I(PHY, "-----------------------------------------\n");
-      LOG_I(PHY, "PRS is transmitted according to this configuration, not from FAPI DL_TTI.request PRS PDUs of the MAC\n");
-    } // for j
+  const int periods_ms[] = {4, 5, 8, 10, 16, 20, 32, 40, 64, 80, 160, 320, 640, 1280, 2560, 5120, 10240};
+  for (int i = 0; i < sizeofArray(periods_ms); i++) {
+    if (period == periods_ms[i] << scs)
+      return true;
   }
-  else
-  {
-    LOG_I(PHY,"No " CONFIG_STRING_PRS_CONFIG " configuration found..!!\n");
-  }
+  LOG_E(GNB_APP, "PRS: invalid PRSResourceSetPeriod period %d slots for numerology %d\n", period, scs);
+  return false;
 }
 
-static nr_mac_prs_config_t *get_l1_prs_config(void)
+static bool check_prs_resource(const nr_mac_prs_config_t *prs, int k)
 {
-  if (RC.nb_nr_L1_inst == 0 || RC.gNB == NULL || RC.gNB[0]->prs_vars.NumPRSResources == 0) {
-    LOG_I(GNB_APP, "No L1 PRS configuration: PRS cannot be reported over NRPPa\n");
+  const nr_mac_prs_resource_t *r = &prs->resource[k];
+  bool valid = true;
+  if (r->slot_offset + (prs->repetition - 1) * prs->time_gap >= prs->period) {
+    LOG_E(GNB_APP,
+          "PRS resource %d: PRSResourceOffset %d with repetition %d and time gap %d does not fit in the period %d\n",
+          k,
+          r->slot_offset,
+          prs->repetition,
+          prs->time_gap,
+          prs->period);
+    valid = false;
+  }
+  if (r->num_symbols != 2 && r->num_symbols != 4 && r->num_symbols != 6 && r->num_symbols != 12) {
+    LOG_E(GNB_APP, "PRS resource %d: NumPRSSymbols %d has to be 2, 4, 6 or 12\n", k, r->num_symbols);
+    valid = false;
+  }
+  if (r->first_symbol + r->num_symbols > 14) {
+    LOG_E(GNB_APP, "PRS resource %d: symbols %d to %d exceed the slot\n", k, r->first_symbol, r->first_symbol + r->num_symbols - 1);
+    valid = false;
+  }
+  if (r->comb_offset >= prs->comb_size) {
+    LOG_E(GNB_APP, "PRS resource %d: REOffset %d has to be smaller than CombSize %d\n", k, r->comb_offset, prs->comb_size);
+    valid = false;
+  }
+  if (r->sequence_id > 4095) {
+    LOG_E(GNB_APP, "PRS resource %d: NPRS_ID %d out of range [0, 4095]\n", k, r->sequence_id);
+    valid = false;
+  }
+  return valid;
+}
+
+/// @brief check a PRS resource set configuration against the numerology (mu) and bandwidth (RBs) of the carrier
+static bool check_prs_config(const nr_mac_prs_config_t *prs, int scs, int carrier_bw)
+{
+  bool valid = check_prs_period(prs->period, scs);
+  if (prs->offset >= prs->period) {
+    LOG_E(GNB_APP, "PRS: slot offset %d has to be smaller than the period %d\n", prs->offset, prs->period);
+    valid = false;
+  }
+  if (prs->start_rb + prs->num_rb > carrier_bw) {
+    LOG_E(GNB_APP, "PRS: RBOffset %d + NumRB %d exceeds the carrier bandwidth of %d RBs\n", prs->start_rb, prs->num_rb, carrier_bw);
+    valid = false;
+  }
+  for (int k = 0; k < prs->num_prs_resources; k++)
+    valid &= check_prs_resource(prs, k);
+  return valid;
+}
+
+// PRS configuration of the cell idx
+static nr_mac_prs_config_t *get_mac_prs_config(int idx, const NR_ServingCellConfigCommon_t *scc)
+{
+  GET_PARAMS_LIST(PRS_ParamList, PRS_Params, PRS_PARAMS_DESC, CONFIG_STRING_PRS_CONFIG, NULL);
+  if (idx >= PRS_ParamList.numelt) {
+    LOG_I(GNB_APP, "No " CONFIG_STRING_PRS_CONFIG " configuration for cell %d: the cell does not transmit PRS\n", idx);
     return NULL;
   }
-  const NR_gNB_PRS *prs = &RC.gNB[0]->prs_vars;
-  AssertFatal(prs->NumPRSResources <= NR_MAC_MAX_PRS_RESOURCES, "Too many PRS resources (%d)\n", prs->NumPRSResources);
+  paramdef_t *p = PRS_ParamList.paramarray[idx];
+  uint32_t num = *p[NUM_PRS_RESOURCES].uptr;
+  if (num == 0)
+    return NULL;
+  AssertFatal(num <= NR_MAC_MAX_PRS_RESOURCES, "Too many PRS resources (%d)\n", num);
+  AssertFatal(p[PRS_RESOURCE_SET_PERIOD_LIST].numelt == 2, "PRSResourceSetPeriod needs [period, offset]\n");
+  const int per_resource[] = {PRS_SYMBOL_START_LIST,
+                              PRS_NUM_SYMBOLS_LIST,
+                              PRS_RE_OFFSET_LIST,
+                              PRS_RESOURCE_OFFSET_LIST,
+                              PRS_ID_LIST};
+  for (int i = 0; i < sizeofArray(per_resource); i++)
+    AssertFatal(p[per_resource[i]].numelt >= num,
+                "PRS list %s has fewer than NumPRSResources (%d) entries\n",
+                p[per_resource[i]].optname,
+                num);
 
-  const prs_config_t *c = &prs->prs_cfg[0];
-  nr_mac_prs_config_t *out = calloc_or_fail(1, sizeof(*out));
-  out->period = c->PRSResourceSetPeriod[0];
-  out->offset = c->PRSResourceSetPeriod[1];
-  out->num_rb = c->NumRB;
-  out->rb_offset = c->RBOffset;
-  out->comb_size = c->CombSize;
-  out->repetition = c->PRSResourceRepetition;
-  out->time_gap = c->PRSResourceTimeGap;
-  out->num_prs_resources = prs->NumPRSResources;
-  for (int k = 0; k < prs->NumPRSResources; k++) {
-    const prs_config_t *rc = &prs->prs_cfg[k];
+  nr_mac_prs_config_t *out = calloc_or_fail(1, sizeof(*out) + num * sizeof(out->resource[0]));
+  out->period = p[PRS_RESOURCE_SET_PERIOD_LIST].uptr[0];
+  out->offset = p[PRS_RESOURCE_SET_PERIOD_LIST].uptr[1];
+  out->repetition = *p[PRS_RESOURCE_REPETITION].uptr;
+  out->time_gap = *p[PRS_RESOURCE_TIME_GAP].uptr;
+  out->comb_size = *p[PRS_COMB_SIZE].uptr;
+  out->num_rb = *p[PRS_NUM_RB].uptr;
+  out->start_rb = *p[PRS_RB_OFFSET].uptr;
+  out->num_prs_resources = num;
+  for (int k = 0; k < num; k++) {
     nr_mac_prs_resource_t *r = &out->resource[k];
-    r->sequence_id = rc->NPRSID;
-    r->re_offset = rc->REOffset;
-    r->slot_offset = rc->PRSResourceOffset;
-    r->symbol_start = rc->SymbolStart;
-    r->num_symbols = rc->NumPRSSymbols;
+    r->slot_offset = p[PRS_RESOURCE_OFFSET_LIST].uptr[k];
+    r->sequence_id = p[PRS_ID_LIST].uptr[k];
+    r->comb_offset = p[PRS_RE_OFFSET_LIST].uptr[k];
+    r->num_symbols = p[PRS_NUM_SYMBOLS_LIST].uptr[k];
+    r->first_symbol = p[PRS_SYMBOL_START_LIST].uptr[k];
   }
+
+  const NR_SCS_SpecificCarrier_t *carrier = scc->downlinkConfigCommon->frequencyInfoDL->scs_SpecificCarrierList.list.array[0];
+  AssertFatal(check_prs_config(out, carrier->subcarrierSpacing, carrier->carrierBandwidth), "Invalid PRS configuration\n");
+  LOG_I(GNB_APP,
+        "PRS cell %d: %d resources, period %d slots, offset %d, comb size %d, %d RBs from RB %d, repetition %d, time gap %d\n",
+        idx,
+        num,
+        out->period,
+        out->offset,
+        out->comb_size,
+        out->num_rb,
+        out->start_rb,
+        out->repetition,
+        out->time_gap);
   return out;
 }
 
@@ -2004,6 +2011,7 @@ void RCconfig_nr_macrlc(configmodule_interface_t *cfg)
     config_nr_mac_update_cell(cell, &config, scc->uplinkConfigCommon->initialUplinkBWP, idx, macrlc_p, macrlc_np);
 
   nr_mac_cell_config_scc(cell, scc, &config);
+  cell->prs_config = get_mac_prs_config(idx, scc);
 
   f1ap_served_cell_info_t info = read_du_cell_info(idx, GNBParamList.paramarray[idx], scc);
   cell->nr_cellid = info.nr_cellid;
@@ -2055,8 +2063,7 @@ void RCconfig_nr_macrlc(configmodule_interface_t *cfg)
     }
 
   }
-  nrmac->positioning_config = RCconfig_nr_positioning();
-  nrmac->prs_config = get_l1_prs_config();
+  nrmac->trp_info_config = RCconfig_nr_trp_info();
 
   // Transport related parameters we only read from the first MACRLC instance
   macrlc_p = MacRLC_ParamList.paramarray[0];
