@@ -21,7 +21,7 @@ target_link_libraries(fh_histogram PRIVATE UTIL)
 
 add_library(fh_compression fh_compression.cpp)
 target_include_directories(fh_compression PUBLIC ./)
-target_link_libraries(fh_compression PRIVATE UTIL)
+target_link_libraries(fh_compression PRIVATE UTIL utils)
 
 add_library(fh_common INTERFACE)
 target_link_libraries(fh_common INTERFACE fh_timer fh_send fh_recv)

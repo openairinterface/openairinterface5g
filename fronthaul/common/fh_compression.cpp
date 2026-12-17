@@ -4,6 +4,7 @@
 
 #include "fh_compression.h"
 #include "assertions.h"
+#include "byteswap/byteswap16.h"
 #include <limits.h>
 #include <string.h>
 #include <simde/x86/avx2.h>
@@ -632,10 +633,7 @@ void fh_unpack_prbs(fh_comp_method_t method, int iq_bits, int start_prb, int n_p
     fh_decompress_prbs(method, iq_bits, n_prb, (const int8_t *)src, dst);
     return;
   }
-  const uint16_t *source = (const uint16_t *)src;
-  uint16_t *destination = (uint16_t *)dst;
-  for (int j = 0; j < n_prb * FH_VALS_PER_PRB; j++)
-    destination[j] = __builtin_bswap16(source[j]);
+  byteswap16_be(src, dst, n_prb * FH_VALS_PER_PRB);
 }
 
 void fh_decompress_prbs(fh_comp_method_t method, int iq_bits, int n_prb, const int8_t *src, int16_t *dst)

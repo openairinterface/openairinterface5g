@@ -52,6 +52,7 @@
 #include <nfapi_nr_interface_scf.h>
 #include <nfapi.h>
 #include <debug.h>
+#include "byteswap/byteswap16.h"
 
 // What to do when an error happens (e.g., a push or pull fails)
 static inline void on_error()
@@ -330,6 +331,16 @@ inline void pusharray16(uint8_t **, uint16_t, uint32_t len)
 }
 */
 
+/* 16-bit words between FAPI wire order (see push16()/pull16()) and host order */
+static void fapi_wire16(const void *in, void *out, size_t len)
+{
+#ifdef FAPI_BYTE_ORDERING_BIG_ENDIAN
+  byteswap16_le(in, out, len);
+#else
+  byteswap16_be(in, out, len);
+#endif
+}
+
 uint32_t pullarray16(uint8_t **in, uint16_t out[], uint32_t max_len, uint32_t len, uint8_t *end)
 {
   if (len == 0)
@@ -342,12 +353,8 @@ uint32_t pullarray16(uint8_t **in, uint16_t out[], uint32_t max_len, uint32_t le
   }
 
   if ((end - (*in)) >= sizeof(uint16_t) * len) {
-    uint32_t idx;
-
-    for (idx = 0; idx < len; ++idx) {
-      if (!pull16(in, &out[idx], end))
-        return 0;
-    }
+    fapi_wire16(*in, out, len);
+    (*in) += sizeof(uint16_t) * len;
 
     return sizeof(uint16_t) * len;
   } else {
@@ -369,12 +376,8 @@ uint32_t pullarrays16(uint8_t **in, int16_t out[], uint32_t max_len, uint32_t le
   }
 
   if ((end - (*in)) >= sizeof(uint16_t) * len) {
-    uint32_t idx;
-
-    for (idx = 0; idx < len; ++idx) {
-      if (!pulls16(in, &out[idx], end))
-        return 0;
-    }
+    fapi_wire16(*in, out, len);
+    (*in) += sizeof(uint16_t) * len;
 
     return sizeof(uint16_t) * len;
   } else {
@@ -395,12 +398,8 @@ uint32_t pusharray16(const uint16_t in[], uint32_t max_len, uint32_t len, uint8_
   }
 
   if ((end - (*out)) >= sizeof(uint16_t) * len) {
-    uint32_t idx;
-
-    for (idx = 0; idx < len; ++idx) {
-      if (!push16(in[idx], out, end))
-        return 0;
-    }
+    fapi_wire16(in, *out, len);
+    (*out) += sizeof(uint16_t) * len;
 
     return sizeof(uint16_t) * len;
   } else {
@@ -421,12 +420,8 @@ uint32_t pusharrays16(int16_t in[], uint32_t max_len, uint32_t len, uint8_t **ou
   }
 
   if ((end - (*out)) >= sizeof(uint16_t) * len) {
-    uint32_t idx;
-
-    for (idx = 0; idx < len; ++idx) {
-      if (!pushs16(in[idx], out, end))
-        return 0;
-    }
+    fapi_wire16(in, *out, len);
+    (*out) += sizeof(uint16_t) * len;
 
     return sizeof(uint16_t) * len;
   } else {

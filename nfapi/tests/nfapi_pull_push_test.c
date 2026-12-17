@@ -4,7 +4,8 @@
 
 /* Round trips of the nFAPI 32-bit push/pull primitives, including values whose
  * most significant octet is >= 0x80. pullx32() must assemble all the octets it
- * reads, independently of what the output held before. */
+ * reads, independently of what the output held before. The 16-bit array
+ * primitives must put on the wire what push16() does element by element. */
 
 #include "nfapi/tests/nr_fapi_test.h"
 #include "nfapi.h"
@@ -45,6 +46,35 @@ static void test_pullx32(uint32_t v, bool big_endian)
   }
 }
 
+static void test_array16(uint32_t len)
+{
+  uint16_t in[64], out[64];
+  int16_t sin[64], sout[64];
+  uint8_t ref[128], buf[128];
+  DevAssert(len <= sizeofArray(in));
+  uint8_t *r = ref;
+  for (uint32_t i = 0; i < len; i++) {
+    in[i] = rand16();
+    sin[i] = (int16_t)in[i];
+    DevAssert(push16(in[i], &r, ref + sizeof(ref)) == 2);
+  }
+  const uint32_t bytes = 2 * len;
+
+  uint8_t *p = buf;
+  DevAssert(pusharray16(in, sizeofArray(in), len, &p, buf + sizeof(buf)) == bytes);
+  DevAssert(p == buf + bytes && memcmp(buf, ref, bytes) == 0);
+  p = buf;
+  DevAssert(pullarray16(&p, out, sizeofArray(out), len, buf + sizeof(buf)) == bytes);
+  DevAssert(p == buf + bytes && memcmp(out, in, bytes) == 0);
+
+  p = buf;
+  DevAssert(pusharrays16(sin, sizeofArray(sin), len, &p, buf + sizeof(buf)) == bytes);
+  DevAssert(p == buf + bytes && memcmp(buf, ref, bytes) == 0);
+  p = buf;
+  DevAssert(pullarrays16(&p, sout, sizeofArray(sout), len, buf + sizeof(buf)) == bytes);
+  DevAssert(p == buf + bytes && memcmp(sout, sin, bytes) == 0);
+}
+
 int main()
 {
   fapi_test_init();
@@ -58,5 +88,7 @@ int main()
     test_pull32(rand32());
     test_pullx32(rand32(), big_endian);
   }
+  for (uint32_t len = 1; len <= 64; len++)
+    test_array16(len);
   return 0;
 }
