@@ -535,9 +535,6 @@ static int collect_dl_candidates(nr_cell_sched_t *cell,
       if (!dlsch_to_schedule(sched_ctrl))
         continue;
 
-      /* Update BLER stats; MCS adaptation is done by dl_mcs_select for all candidates. */
-      olla_update(&sched_ctrl->dl_olla_stats, current_BWP->mcsTableIdx, csi_ri + 1);
-
       candidates[n++] = (nr_dl_candidate_t){
           /* identity / scheduling state */
           .UE = UE,

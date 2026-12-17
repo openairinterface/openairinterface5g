@@ -2910,8 +2910,6 @@ static int collect_ul_candidates(gNB_MAC_INST *mac,
     /* Update BLER stats; MCS adaptation is done by ul_mcs_select pipeline stage */
     const int max_mcs_table = (current_BWP->mcs_table == 0 || current_BWP->mcs_table == 2) ? 28 : 27;
     const int max_mcs = min(cell->ul_bler.max_mcs, max_mcs_table);
-    int ul_ri = sched_ctrl->srs_feedback.ul_ri;
-    olla_update(&sched_ctrl->ul_olla_stats, current_BWP->mcs_table, ul_ri + 1);
 
     cand.is_retx = false;
     if (!aperiodic_srs_scheduled) {

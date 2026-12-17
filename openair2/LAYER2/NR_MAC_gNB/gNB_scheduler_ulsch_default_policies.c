@@ -235,6 +235,9 @@ void nr_ul_mcs_select_default(const nr_cell_sched_t *cell, nr_ul_candidate_t *ca
     if (cand->is_retx) {
       mcs = cand->current_mcs;
     } else {
+      // ul_ri_tpmi_select phase selects number of layers to use before
+      // ul_mcs_select is called
+      olla_update(&cand->UE->UE_sched_ctrl.ul_olla_stats, cand->mcs_table, cand->sched_pusch.nrOfLayers);
       mcs = get_mcs_from_SINRx10(cand->mcs_table, cand->snrx10, cand->sched_pusch.nrOfLayers);
       mcs = max(cell->ul_bler.min_mcs, min(cell->ul_bler.max_mcs, mcs));
       LOG_D(NR_MAC, "SNRx10 %d => MCS %d\n", cand->snrx10, mcs);
