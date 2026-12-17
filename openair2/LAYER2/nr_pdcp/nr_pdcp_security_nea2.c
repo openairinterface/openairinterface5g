@@ -4,19 +4,23 @@
 
 #include "openair3/SECU/aes_128_ctr.h"
 #include "common/utils/assertions.h"
+#include "common/utils/utils.h"
 
 #include "nr_pdcp_security_nea2.h"
 
 #include <arpa/inet.h>
-#include <assert.h>
-#include <stdlib.h>
-#include <string.h>
+
+/* One context per DIRECTION: ciphering and deciphering of an entity never share one. */
+typedef struct {
+  aes_128_ctr_ctx_t *dir[2];
+} nea2_ctx_t;
 
 stream_security_context_t *nr_pdcp_security_nea2_init(unsigned char *ciphering_key)
 {
-  // This is a hack, IMO init, cipher and free functions should be reduced to cipher.
-  // Test show a ~10% more processing time
-  return (stream_security_context_t *)ciphering_key;
+  nea2_ctx_t *ctx = calloc_or_fail(1, sizeof(*ctx));
+  for (int d = 0; d < 2; d++)
+    ctx->dir[d] = aes_128_ctr_init(ciphering_key);
+  return (stream_security_context_t *)ctx;
 }
 
 void nr_pdcp_security_nea2_cipher(stream_security_context_t *security_context, unsigned char *buffer, int length, int bearer, uint32_t count, int direction)
@@ -27,24 +31,15 @@ void nr_pdcp_security_nea2_cipher(stream_security_context_t *security_context, u
   DevAssert(bearer > -1 && bearer < 32);
   DevAssert(direction > -1 && direction < 2);
 
-  aes_128_t p = {0};
-  const uint8_t *ciphering_key = (uint8_t const *)security_context;
-  memcpy(p.key, ciphering_key, 16);
-  p.type = AES_INITIALIZATION_VECTOR_16;
-  p.iv16.d.count = ntohl(count);
-  p.iv16.d.bearer = bearer - 1;
-  p.iv16.d.direction = direction;
-
-  uint8_t out[length];
-  memset(out, 0, length);
-
-  byte_array_t msg = {.buf =  buffer, .len = length};;
-  aes_128_ctr(&p, msg, length, out);
-
-  memcpy(buffer, out, length);
+  nea2_ctx_t *ctx = (nea2_ctx_t *)security_context;
+  iv16_t iv = {.d = {.count = htonl(count), .bearer = bearer - 1, .direction = direction}};
+  aes_128_ctr_in_place(ctx->dir[direction], iv.iv, buffer, length);
 }
 
 void nr_pdcp_security_nea2_free_security(stream_security_context_t *security_context)
 {
-  (void)security_context;
+  nea2_ctx_t *ctx = (nea2_ctx_t *)security_context;
+  for (int d = 0; d < 2; d++)
+    aes_128_ctr_free(ctx->dir[d]);
+  free(ctx);
 }

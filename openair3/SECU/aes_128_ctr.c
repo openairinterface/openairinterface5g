@@ -6,6 +6,7 @@
 
 #include "aes_128_ctr.h"
 #include "common/utils/assertions.h"
+#include <limits.h>
 #include <openssl/aes.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
@@ -42,4 +43,31 @@ void aes_128_ctr(const aes_128_t* k_iv, byte_array_t msg, size_t len_out, uint8_
   // Get the tag
   // rc == EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_GET_TAG, 16, tag))
   EVP_CIPHER_CTX_free(ctx);
+}
+
+aes_128_ctr_ctx_t *aes_128_ctr_init(const uint8_t key[16])
+{
+  DevAssert(key != NULL);
+  EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+  AssertFatal(ctx != NULL, "EVP_CIPHER_CTX_new() failed\n");
+  int rc = EVP_EncryptInit_ex(ctx, EVP_aes_128_ctr(), NULL, key, NULL);
+  AssertFatal(rc == 1, "EVP_EncryptInit_ex() failed\n");
+  return (aes_128_ctr_ctx_t *)ctx;
+}
+
+void aes_128_ctr_in_place(aes_128_ctr_ctx_t *ctx, const uint8_t iv[16], uint8_t *buf, size_t len)
+{
+  DevAssert(len <= INT_MAX);
+  EVP_CIPHER_CTX *evp = (EVP_CIPHER_CTX *)ctx;
+  /* keeps the key schedule, restarts the counter at iv */
+  int rc = EVP_EncryptInit_ex(evp, NULL, NULL, NULL, iv);
+  DevAssert(rc == 1);
+  int out_len = 0;
+  rc = EVP_EncryptUpdate(evp, buf, &out_len, buf, len);
+  DevAssert(rc == 1 && (size_t)out_len == len);
+}
+
+void aes_128_ctr_free(aes_128_ctr_ctx_t *ctx)
+{
+  EVP_CIPHER_CTX_free((EVP_CIPHER_CTX *)ctx);
 }
