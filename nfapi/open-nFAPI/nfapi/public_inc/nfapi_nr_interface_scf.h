@@ -745,10 +745,13 @@ typedef enum {
   X(SCF_ERROR_CODE_MSG_CAPACITY_EXCEEDED, 0x45)          \
   X(SCF_ERROR_CODE_RHOCP_PTP_EVENTS_ERROR, 0x46)         \
   X(SCF_ERROR_CODE_RHOCP_PTP_EVENTS_SYNCED, 0x47)        \
+  X(SCF_ERROR_CODE_SRS_WITHOUT_PUSCH_UNSUPPORTED, 0x48)  \
   X(SCF_FAPI_SSB_PBCH_L1_LIMIT_EXCEEDED, 0x81)           \
   X(SCF_FAPI_PDCCH_L1_LIMIT_EXCEEDED, 0x82)              \
   X(SCF_FAPI_PDSCH_L1_LIMIT_EXCEEDED, 0x84)              \
   X(SCF_FAPI_CSIRS_L1_LIMIT_EXCEEDED, 0x88)              \
+  X(SCF_ERROR_CODE_FH_PORT_DOWN, 0x99)                   \
+  X(SCF_ERROR_CODE_FH_PORT_UP, 0x9A)                     \
   X(SCF_FAPI_PUSCH_L1_LIMIT_EXCEEDED, 0xC1)              \
   X(SCF_FAPI_PUCCH_L1_LIMIT_EXCEEDED, 0xC2)              \
   X(SCF_FAPI_SRS_L1_LIMIT_EXCEEDED, 0xC4)                \
@@ -1176,9 +1179,23 @@ typedef struct {
 
 #define NFAPI_NR_MAX_DL_TTI_PDUS 32 
 
+#ifdef ENABLE_AERIAL
+/* cuBB 26.2 SCF_FAPI_10_04 nPDUsOfEachType sizes. SCF222.10.04 also sends nDlTypes (always 5)
+ * and nUlTypes (always 6) ahead of the array; cuBB omits them, so the header is not fully 10.04. */
+#define NFAPI_NR_DL_TTI_NPDUS_TYPES 5
+#define NFAPI_NR_UL_TTI_NPDUS_TYPES 6
+#endif
+
 typedef struct {
+#ifdef ENABLE_AERIAL
+  /// Number of PDUs that are included in this message. All PDUs in the message are numbered in order. Value 0 -> 65535
+  uint16_t nPDUs;
+  /// PDCCH, PDSCH, CSI-RS, SSB PDUs and DCIs across all PDCCH PDUs; pack derives it from dl_tti_pdu_list
+  uint16_t nPDUsOfEachType[NFAPI_NR_DL_TTI_NPDUS_TYPES];
+#else
   /// Number of PDUs that are included in this message. All PDUs in the message are numbered in order. Value 0 -> 255
   uint8_t nPDUs;
+#endif
   /// Number of UEs in the Group included in this message. Value 0 -> 255
   uint8_t nGroup;
   /// List containing PDUs
@@ -1376,6 +1393,14 @@ typedef struct
 typedef struct {
   uint8_t ldpcBaseGraph;
   uint32_t tbSizeLbrmBytes;
+#ifdef ENABLE_10_04
+  // rest of the SCF222.10.04 Table 3-94 PUSCH maintenance FAPIv3 block
+  uint8_t puschTransType;
+  uint16_t deltaBwp0StartFromActiveBwp;
+  uint16_t initialUlBwpSize;
+  uint8_t groupOrSequenceHopping;
+  uint16_t puschSecondHopPRB;
+#endif
 } nfapi_v3_pusch_maintenance_parameters_t;
 
 typedef struct
@@ -1573,7 +1598,13 @@ typedef struct {
   nfapi_nr_p7_message_header_t header;
   uint16_t SFN; //0->1023   
   uint16_t Slot;//0->319
+#ifdef ENABLE_AERIAL
+  uint16_t n_pdus;//Number of PDUs that are included in this message. All PDUs in the message are numbered in order. Value 0 -> 65535
+  /// PRACH, PUSCH, PUCCH F0/1, PUCCH F2/3/4, SRS, MsgA-PUSCH PDUs; pack derives it from pdus_list
+  uint16_t n_pdus_of_each_type[NFAPI_NR_UL_TTI_NPDUS_TYPES];
+#else
   uint8_t n_pdus;//Number of PDUs that are included in this message. All PDUs in the message are numbered in order. Value 0 -> 255
+#endif
   uint8_t  rach_present;//Indicates if a RACH PDU will be included in this message. 0: no RACH in this slot 1: RACH in this slot
   uint8_t  n_ulsch;//Number of ULSCH PDUs that are included in this message.
   uint8_t  n_ulcch;//Number of ULCCH PDUs
@@ -1652,6 +1683,9 @@ typedef struct
 {
   uint32_t PDU_length;
   uint16_t PDU_index;
+#ifdef ENABLE_10_04
+  uint8_t cw_index; // SCF222.10.04 Table 3-113: codeword this PDU belongs to (OAI: single DL codeword)
+#endif
   uint32_t num_TLV;
   nfapi_nr_tx_data_request_tlv_t TLVs[NFAPI_NR_MAX_TX_REQUEST_TLV];
 
@@ -1683,8 +1717,15 @@ typedef struct
 {
   uint32_t handle;
   uint16_t rnti;
+#ifdef ENABLE_10_04
+  uint8_t  rapid;// SCF222.10.04 Table 3-116: RAP ID of a MsgA-PUSCH, 0xff otherwise (not consumed by OAI yet)
+#endif
   uint8_t  harq_id;
   uint32_t pdu_length;// For Aerial, RX_DATA.indication PDULength is changed to 32 bit field
+#ifdef ENABLE_10_04
+  uint8_t  pdu_tag;// SCF222.10.04 Table 3-116: where the PDU data is located (not consumed by OAI yet)
+#endif
+  // SCF222.10.02 only; not sent with ENABLE_10_04, which carries them in CRC.indication
   uint8_t  ul_cqi;
   uint16_t timing_advance;//Timing advance 𝑇𝐴 measured for the UE [TS 38.213, Section 4.2] NTA_new = NTA_old + (TA − 31) ⋅ 16 ⋅ 64⁄2μ Value: 0 → 63 0xffff should be set if this field is invalid
   uint16_t rssi;
@@ -1698,6 +1739,9 @@ typedef struct
   nfapi_nr_p7_message_header_t header;
   uint16_t sfn;
   uint16_t slot;
+#ifdef ENABLE_10_04
+  uint16_t control_length;// SCF222.10.04 Table 3-116: length of the control portion; 0 when PDU data is inline (not consumed by OAI yet)
+#endif
   uint16_t number_of_pdus;
   nfapi_nr_rx_data_pdu_t *pdu_list;
 
@@ -1710,14 +1754,23 @@ typedef struct
 {
   uint32_t handle;
   uint16_t rnti;
+#ifdef ENABLE_10_04
+  uint8_t  rapid; // SCF222.10.04 Table 3-117: RAP ID of a MsgA-PUSCH, 0xff otherwise (not consumed by OAI yet)
+#endif
   uint8_t  harq_id;
   uint8_t  tb_crc_status;
   uint16_t num_cb;//If CBG is not used this parameter can be set to zero. Otherwise the number of CBs in the TB. Value: 0->65535
   //! fixme
   uint8_t* cb_crc_status;//cb_crc_status[ceil(NumCb/8)];
-  uint8_t  ul_cqi;
+  uint8_t  ul_cqi; // with ENABLE_10_04, translated from/to UlSinrMetric
   uint16_t timing_advance;
+#ifdef ENABLE_10_04
+  int16_t  timing_advance_ns; // TA in ns, -16800..16800 (not consumed by OAI yet)
+#endif
   uint16_t rssi;
+#ifdef ENABLE_10_04
+  uint16_t rsrp; // 0..1280 in 0.1 dB steps, 0xffff if invalid (not consumed by OAI yet)
+#endif
 
 } nfapi_nr_crc_t;
 
@@ -1800,9 +1853,15 @@ typedef struct
   uint8_t  pduBitmap;
   uint32_t handle;
   uint16_t rnti;
-  uint8_t  ul_cqi;
+  uint8_t  ul_cqi; // with ENABLE_10_04, translated from/to UlSinrMetric (SCF222.10.04 Table 3-119)
   uint16_t timing_advance;
+#ifdef ENABLE_10_04
+  int16_t  timing_advance_ns; // not consumed by OAI yet
+#endif
   uint16_t rssi;
+#ifdef ENABLE_10_04
+  uint16_t rsrp; // not consumed by OAI yet
+#endif
   nfapi_nr_harq_pdu_2_3_4_t harq;//table 3-70
   nfapi_nr_csi_part1_pdu_t csi_part1;//71
   nfapi_nr_csi_part2_pdu_t csi_part2;//72
@@ -1816,9 +1875,15 @@ typedef struct
   uint32_t handle;
   uint16_t rnti;
   uint8_t  pucch_format;//PUCCH format Value: 0 -> 1 0: PUCCH Format0 1: PUCCH Format1
-  uint8_t  ul_cqi;
+  uint8_t  ul_cqi; // with ENABLE_10_04, translated from/to UlSinrMetric (SCF222.10.04 Table 3-120)
   uint16_t timing_advance;
+#ifdef ENABLE_10_04
+  int16_t  timing_advance_ns; // not consumed by OAI yet
+#endif
   uint16_t rssi;
+#ifdef ENABLE_10_04
+  uint16_t rsrp; // not consumed by OAI yet
+#endif
   nfapi_nr_sr_pdu_0_1_t  sr;//67
   nfapi_nr_harq_pdu_0_1_t harq;//68
   
@@ -1832,9 +1897,15 @@ typedef struct
   uint32_t handle;
   uint16_t rnti;
   uint8_t  pucch_format;//PUCCH format Value: 0 -> 2 0: PUCCH Format2 1: PUCCH Format3 2: PUCCH Format4
-  uint8_t  ul_cqi;
+  uint8_t  ul_cqi; // with ENABLE_10_04, translated from/to UlSinrMetric (SCF222.10.04 Table 3-121)
   uint16_t timing_advance;
+#ifdef ENABLE_10_04
+  int16_t  timing_advance_ns; // not consumed by OAI yet
+#endif
   uint16_t rssi;
+#ifdef ENABLE_10_04
+  uint16_t rsrp; // not consumed by OAI yet
+#endif
   nfapi_nr_sr_pdu_2_3_4_t sr;//69
   nfapi_nr_harq_pdu_2_3_4_t harq;//70
   nfapi_nr_csi_part1_pdu_t csi_part1;//71

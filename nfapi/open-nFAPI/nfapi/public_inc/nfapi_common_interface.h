@@ -7,7 +7,9 @@
 
 typedef struct {
   uint16_t tag;
-  uint16_t length;
+  /* 32-bit to hold the length of cuBB's extended TLV header; pack_tl and the
+   * 4-byte NR header write the low 16 bits. */
+  uint32_t length;
 } nfapi_tl_t;
 
 /*! Configuration options for the p7 pack unpack functions

@@ -624,6 +624,9 @@ void schedule_nr_pcch(gNB_MAC_INST *mac,
   memcpy(tx_req->TLVs[0].value.direct, pcch_sdu.buf, pcch_sdu.len);
   free_byte_array(pcch_sdu);
   tx_req->PDU_index = pdu_index;
+#ifdef ENABLE_10_04
+  tx_req->cw_index = 0;
+#endif
   tx_req->num_TLV = 1;
   tx_req->TLVs[0].tag = 0;
   tx_req->TLVs[0].length = pdsch_pcch.tb_size;

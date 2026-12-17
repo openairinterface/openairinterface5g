@@ -136,6 +136,13 @@ static void fill_ul_tti_request_pusch_pdu(nfapi_nr_pusch_pdu_t *pdu)
   fill_ul_tti_request_beamforming(&pdu->beamforming);
   pdu->maintenance_parms_v3.ldpcBaseGraph = rand8();
   pdu->maintenance_parms_v3.tbSizeLbrmBytes = rand32();
+#ifdef ENABLE_10_04
+  pdu->maintenance_parms_v3.puschTransType = rand8_range(0, 2);
+  pdu->maintenance_parms_v3.deltaBwp0StartFromActiveBwp = rand16_range(0, 274);
+  pdu->maintenance_parms_v3.initialUlBwpSize = rand16_range(0, 275);
+  pdu->maintenance_parms_v3.groupOrSequenceHopping = rand8_range(0, 2);
+  pdu->maintenance_parms_v3.puschSecondHopPRB = rand16_range(0, 274);
+#endif
   pdu->param_v4.numSpatialStreamIndices = get_num_spatial_streams();
   fill_spatial_streams(pdu->param_v4.numSpatialStreamIndices, pdu->param_v4.spatialStreamIndices);
 }
@@ -268,7 +275,7 @@ static void fill_ul_tti_request_srs_parameters(nfapi_v4_srs_parameters_t *params
 #ifdef ENABLE_AERIAL
   // For Aerial, we always process the 4 reported symbols, not only the ones indicated by num_symbols
   for (int symbol_idx = num_symbols; symbol_idx < 4; ++symbol_idx) {
-    nfapi_v4_srs_parameters_symbols_t *symbol = &params->symbol_list[idx];
+    nfapi_v4_srs_parameters_symbols_t *symbol = &params->symbol_list[symbol_idx];
     symbol->srs_bandwidth_start = rand16_range(0,268);
     symbol->sequence_group = rand8_range(0,29);
     symbol->sequence_number = rand8_range(0,1);
