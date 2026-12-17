@@ -2708,7 +2708,7 @@ void nr_ue_ul_scheduler(NR_UE_MAC_INST_t *mac, nr_uplink_indication_t *ul_info)
     ra_resource_selection(mac);
   }
 
-  if (mac->state == UE_PERFORMING_RA && ra->ra_state == nrRA_GENERATE_PREAMBLE)
+  if (mac->state == UE_PERFORMING_RA && ra->ra_state == nrRA_GENERATE_PREAMBLE && !ul_info->empty_tx_slot)
     nr_ue_prach_scheduler(mac, frame_tx, slot_tx);
 
   bool BSRsent = false;
