@@ -1513,6 +1513,11 @@ static E1AP_PDU_Session_Resource_To_Modify_Item_t e1_encode_pdu_session_to_mod_i
 {
   E1AP_PDU_Session_Resource_To_Modify_Item_t out = {0};
   out.pDU_Session_ID = in->sessionId;
+  // DRB To Setup List (O)
+  if (in->numDRB2Setup > 0) {
+    asn1cCalloc(out.dRB_To_Setup_List_NG_RAN, drb2Setup_List);
+    *drb2Setup_List = e1_encode_drb_to_setup_list(in->numDRB2Setup, in->DRBnGRanList);
+  }
   if (in->numDRB2Modify > 0) {
     out.dRB_To_Modify_List_NG_RAN = calloc_or_fail(1, sizeof(*out.dRB_To_Modify_List_NG_RAN));
   }
@@ -1829,19 +1834,15 @@ static bool e1_decode_pdu_session_to_setup_mod_item(const E1AP_PDU_Session_Resou
 }
 
 
-/** @brief Decode PDU Session Item to modify (Bearer Context Modification Request) */
-static bool e1_decode_pdu_session_to_mod_item(const E1AP_PDU_Session_Resource_To_Modify_Item_t *in, pdu_session_to_mod_t *out)
+/** @brief Decode DRB To Modify List (3GPP TS 38.463 9.3.3.11) */
+static bool e1_decode_drb_to_modify_list(const E1AP_DRB_To_Modify_List_NG_RAN_t *in, long *n, DRB_nGRAN_to_mod_t *out)
 {
-  // PDU Session ID
-  out->sessionId = in->pDU_Session_ID;
-  // DRB to modify list
-  E1AP_DRB_To_Modify_List_NG_RAN_t *drb2ModList = in->dRB_To_Modify_List_NG_RAN;
-  out->numDRB2Modify = drb2ModList->list.count;
-  CHECK_E1AP_DEC(out->numDRB2Modify > 0 && out->numDRB2Modify <= E1AP_MAX_NUM_DRBS);
-  for (int j = 0; j < drb2ModList->list.count; j++) {
-    DRB_nGRAN_to_mod_t *drb = out->DRBnGRanModList + j;
+  CHECK_E1AP_DEC(in->list.count > 0 && in->list.count <= E1AP_MAX_NUM_DRBS);
+  *n = in->list.count;
+  for (int j = 0; j < in->list.count; j++) {
+    DRB_nGRAN_to_mod_t *drb = out + j;
     // DRB to modify item
-    E1AP_DRB_To_Modify_Item_NG_RAN_t *drb2Mod = drb2ModList->list.array[j];
+    const E1AP_DRB_To_Modify_Item_NG_RAN_t *drb2Mod = in->list.array[j];
     drb->id = drb2Mod->dRB_ID;
     // PDCP Config (O)
     if (drb2Mod->pDCP_Configuration) {
@@ -1896,6 +1897,20 @@ static bool e1_decode_pdu_session_to_mod_item(const E1AP_PDU_Session_Resource_To
       }
     }
   }
+  return true;
+}
+
+/** @brief Decode PDU Session Item to modify (Bearer Context Modification Request) */
+static bool e1_decode_pdu_session_to_mod_item(const E1AP_PDU_Session_Resource_To_Modify_Item_t *in, pdu_session_to_mod_t *out)
+{
+  // PDU Session ID
+  out->sessionId = in->pDU_Session_ID;
+  // DRB To Setup List (O)
+  if (in->dRB_To_Setup_List_NG_RAN)
+    CHECK_E1AP_DEC(e1_decode_drb_to_setup_list(in->dRB_To_Setup_List_NG_RAN, &out->numDRB2Setup, out->DRBnGRanList));
+  // DRB To Modify List (O)
+  if (in->dRB_To_Modify_List_NG_RAN)
+    CHECK_E1AP_DEC(e1_decode_drb_to_modify_list(in->dRB_To_Modify_List_NG_RAN, &out->numDRB2Modify, out->DRBnGRanModList));
   // DRB To Remove List (O)
   if (in->dRB_To_Remove_List_NG_RAN) {
     E1AP_DRB_To_Remove_List_NG_RAN_t *rm = in->dRB_To_Remove_List_NG_RAN;
