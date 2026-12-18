@@ -134,8 +134,6 @@ typedef struct UE_RRC_SI_INFO_NR_s {
   bool sib14_validity;
   NR_timer_t sib14_timer;
   NR_UE_RRC_SI_INFO_r17 SInfo_r17;
-  // Extracted from SIB1
-  int scs;
   int sib19_periodicity;
   int sib19_windowposition;
   int si_windowlength;
@@ -207,15 +205,21 @@ typedef struct rrcPerNB {
   l3_measurements_t l3_measurements;
 } rrcPerNB_t;
 
+typedef struct rrc_cell_info_s {
+  uint32_t phyCellID;
+  long arfcn_ssb;
+  uint64_t cell_identity;
+  int scs;
+  int nr_band;
+} rrc_cell_info_t;
+
 typedef struct NR_UE_RRC_INST_s {
   instance_t ue_id;
   rrcPerNB_t perNB[NB_CNX_UE];
   bool access_barred;
   rnti_t rnti;
-  uint32_t phyCellID;
-  long arfcn_ssb;
-  uint64_t cell_identity;
 
+  rrc_cell_info_t cell_info;
   OAI_NR_UECapability_t UECap;
   NR_UE_Timers_Constants_t timers_and_constants;
 
