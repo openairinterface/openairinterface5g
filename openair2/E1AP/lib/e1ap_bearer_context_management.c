@@ -382,23 +382,13 @@ static void free_drb_to_setup_item(const DRB_nGRAN_to_setup_t *msg)
   free(msg->drb_inactivity_timer);
 }
 
-/** @brief Encode PDU Session Resource To Setup List Item (3GPP TS 38.463 9.3.3.2) */
-static E1AP_PDU_Session_Resource_To_Setup_Item_t e1_encode_pdu_session_to_setup_item(const pdu_session_to_setup_t *in)
+/** @brief Encode DRB To Setup List (3GPP TS 38.463 9.3.3.2, 9.3.3.11) */
+static E1AP_DRB_To_Setup_List_NG_RAN_t e1_encode_drb_to_setup_list(int n, const DRB_nGRAN_to_setup_t *in)
 {
-  E1AP_PDU_Session_Resource_To_Setup_Item_t out = {0};
-  // PDU Session ID (M)
-  out.pDU_Session_ID = in->sessionId;
-  // PDU Session Type (M)
-  out.pDU_Session_Type = in->sessionType;
-  // S-NSSAI (M)
-  out.sNSSAI = e1_encode_snssai(&in->nssai);
-  // Security Indication (M)
-  out.securityIndication = e1_encode_security_indication(&in->securityIndication);
-  // NG UL UP Transport Layer Information (M)
-  out.nG_UL_UP_TNL_Information = e1_encode_up_tnl_info(&in->UP_TL_information);
-  // DRB To Setup List (M)
-  for (const DRB_nGRAN_to_setup_t *j = in->DRBnGRanList; j < in->DRBnGRanList + in->numDRB2Setup; j++) {
-    asn1cSequenceAdd(out.dRB_To_Setup_List_NG_RAN.list, E1AP_DRB_To_Setup_Item_NG_RAN_t, ieC6_1_1);
+  AssertFatal(n <= E1AP_MAX_NUM_DRBS, "DRB count %d exceeds E1AP_MAX_NUM_DRBS %d\n", n, E1AP_MAX_NUM_DRBS);
+  E1AP_DRB_To_Setup_List_NG_RAN_t out = {0};
+  for (const DRB_nGRAN_to_setup_t *j = in; j < in + n; j++) {
+    asn1cSequenceAdd(out.list, E1AP_DRB_To_Setup_Item_NG_RAN_t, ieC6_1_1);
     // DRB ID (M)
     ieC6_1_1->dRB_ID = j->id;
     // SDAP Configuration (M)
@@ -416,6 +406,59 @@ static E1AP_PDU_Session_Resource_To_Setup_Item_t e1_encode_pdu_session_to_setup_
       *ieC6_1_1_2 = e1_encode_qos_flow_to_setup(k);
     }
   }
+  return out;
+}
+
+/** @brief Decode DRB To Setup List (3GPP TS 38.463 9.3.3.2, 9.3.3.11) */
+static bool e1_decode_drb_to_setup_list(const E1AP_DRB_To_Setup_List_NG_RAN_t *in, int *n, DRB_nGRAN_to_setup_t *out)
+{
+  CHECK_E1AP_DEC(in->list.count > 0 && in->list.count <= E1AP_MAX_NUM_DRBS);
+  *n = in->list.count;
+  for (int j = 0; j < in->list.count; j++) {
+    DRB_nGRAN_to_setup_t *drb = out + j;
+    E1AP_DRB_To_Setup_Item_NG_RAN_t *drb2Setup = in->list.array[j];
+    // DRB ID (M)
+    drb->id = drb2Setup->dRB_ID;
+    // SDAP Configuration (M)
+    CHECK_E1AP_DEC(e1_decode_sdap_config(&drb2Setup->sDAP_Configuration, &drb->sdap_config));
+    // PDCP Configuration (M)
+    CHECK_E1AP_DEC(e1_decode_pdcp_config(&drb2Setup->pDCP_Configuration, &drb->pdcp_config));
+    // Cell Group Information (M)
+    E1AP_Cell_Group_Information_t *cellGroupList = &drb2Setup->cell_Group_Information;
+    drb->numCellGroups = cellGroupList->list.count;
+    CHECK_E1AP_DEC(drb->numCellGroups > 0 && drb->numCellGroups <= E1AP_MAX_NUM_CELL_GROUPS);
+    for (int k = 0; k < cellGroupList->list.count; k++) {
+      E1AP_Cell_Group_Information_Item_t *cg2Setup = cellGroupList->list.array[k];
+      // Cell Group ID
+      drb->cellGroupList[k] = cg2Setup->cell_Group_ID;
+    }
+    // QoS Flows Information To Be Setup (M)
+    E1AP_QoS_Flow_QoS_Parameter_List_t *qos2SetupList = &drb2Setup->qos_flow_Information_To_Be_Setup;
+    drb->numQosFlow2Setup = qos2SetupList->list.count;
+    CHECK_E1AP_DEC(drb->numQosFlow2Setup > 0 && drb->numQosFlow2Setup <= E1AP_MAX_NUM_QOS_FLOWS);
+    for (int k = 0; k < qos2SetupList->list.count; k++) {
+      CHECK_E1AP_DEC(e1_decode_qos_flow_to_setup(qos2SetupList->list.array[k], drb->qosFlows + k));
+    }
+  }
+  return true;
+}
+
+/** @brief Encode PDU Session Resource To Setup List Item (3GPP TS 38.463 9.3.3.2) */
+static E1AP_PDU_Session_Resource_To_Setup_Item_t e1_encode_pdu_session_to_setup_item(const pdu_session_to_setup_t *in)
+{
+  E1AP_PDU_Session_Resource_To_Setup_Item_t out = {0};
+  // PDU Session ID (M)
+  out.pDU_Session_ID = in->sessionId;
+  // PDU Session Type (M)
+  out.pDU_Session_Type = in->sessionType;
+  // S-NSSAI (M)
+  out.sNSSAI = e1_encode_snssai(&in->nssai);
+  // Security Indication (M)
+  out.securityIndication = e1_encode_security_indication(&in->securityIndication);
+  // NG UL UP Transport Layer Information (M)
+  out.nG_UL_UP_TNL_Information = e1_encode_up_tnl_info(&in->UP_TL_information);
+  // DRB To Setup List (M)
+  out.dRB_To_Setup_List_NG_RAN = e1_encode_drb_to_setup_list(in->numDRB2Setup, in->DRBnGRanList);
   return out;
 }
 
@@ -440,35 +483,7 @@ static bool e1_decode_pdu_session_to_setup_item(const E1AP_PDU_Session_Resource_
   _EQ_CHECK_INT(item->nG_UL_UP_TNL_Information.present, E1AP_UP_TNL_Information_PR_gTPTunnel);
   CHECK_E1AP_DEC(e1_decode_up_tnl_info(&item->nG_UL_UP_TNL_Information, &out->UP_TL_information));
   /* DRB To Setup List ( > 1 item ) */
-  const E1AP_DRB_To_Setup_List_NG_RAN_t *drb2SetupList = &item->dRB_To_Setup_List_NG_RAN;
-  out->numDRB2Setup = drb2SetupList->list.count;
-  CHECK_E1AP_DEC(out->numDRB2Setup > 0 && out->numDRB2Setup <= E1AP_MAX_NUM_DRBS);
-  for (int j = 0; j < drb2SetupList->list.count; j++) {
-    DRB_nGRAN_to_setup_t *drb = out->DRBnGRanList + j;
-    E1AP_DRB_To_Setup_Item_NG_RAN_t *drb2Setup = drb2SetupList->list.array[j];
-    // DRB ID (M)
-    drb->id = drb2Setup->dRB_ID;
-    // SDAP Configuration (M)
-    CHECK_E1AP_DEC(e1_decode_sdap_config(&drb2Setup->sDAP_Configuration, &drb->sdap_config));
-    // PDCP Configuration (M)
-    CHECK_E1AP_DEC(e1_decode_pdcp_config(&drb2Setup->pDCP_Configuration, &drb->pdcp_config));
-    // Cell Group Information (M)
-    E1AP_Cell_Group_Information_t *cellGroupList = &drb2Setup->cell_Group_Information;
-    drb->numCellGroups = cellGroupList->list.count;
-    CHECK_E1AP_DEC(drb->numCellGroups > 0 && drb->numCellGroups <= E1AP_MAX_NUM_CELL_GROUPS);
-    for (int k = 0; k < cellGroupList->list.count; k++) {
-      E1AP_Cell_Group_Information_Item_t *cg2Setup = cellGroupList->list.array[k];
-      // Cell Group ID
-      drb->cellGroupList[k] = cg2Setup->cell_Group_ID;
-    }
-    // QoS Flows Information To Be Setup (M)
-    E1AP_QoS_Flow_QoS_Parameter_List_t *qos2SetupList = &drb2Setup->qos_flow_Information_To_Be_Setup;
-    drb->numQosFlow2Setup = qos2SetupList->list.count;
-    CHECK_E1AP_DEC(drb->numQosFlow2Setup > 0 && drb->numQosFlow2Setup <= E1AP_MAX_NUM_QOS_FLOWS);
-    for (int k = 0; k < qos2SetupList->list.count; k++) {
-      CHECK_E1AP_DEC(e1_decode_qos_flow_to_setup(qos2SetupList->list.array[k], drb->qosFlows + k));
-    }
-  }
+  CHECK_E1AP_DEC(e1_decode_drb_to_setup_list(&item->dRB_To_Setup_List_NG_RAN, &out->numDRB2Setup, out->DRBnGRanList));
   return true;
 }
 
