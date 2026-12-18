@@ -651,11 +651,16 @@ typedef struct nr_phy_data_s {
   sl_nr_rx_config_pssch_pdu_t nr_sl_pssch_pdu;
   sl_nr_tx_rx_config_psfch_pdu_t *psfch_pdu_list;
   uint8_t num_psfch_pdus;
-
   int num_csirs;
   NR_UE_CSI_RS csirs_vars[MAX_CSI_RES_SLOT];
   NR_UE_CSI_IM csiim_vars;
 } nr_phy_data_t;
+
+static inline void nr_ue_reset_phy_data_rx(nr_phy_data_t *phy_data)
+{
+  phy_data->phy_pdcch_config.nb_search_space = 0;
+  memset(&phy_data->dlsch_config, 0, sizeof(*phy_data) - offsetof(nr_phy_data_t, dlsch_config));
+}
 
 enum stream_status_e { STREAM_STATUS_UNSYNC, STREAM_STATUS_SYNCING, STREAM_STATUS_SYNCED};
 /* this structure is used to pass both UE phy vars and

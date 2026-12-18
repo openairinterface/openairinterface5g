@@ -1321,8 +1321,7 @@ void *UE_thread(void *arg)
     curMsgRx->ul_actors = NULL;
     nr_phy_data_t *phy_data_rx = &curMsgRx->phy_data;
     _Static_assert(offsetof(nr_phy_data_t, phy_pdcch_config) == 0, "phy_pdcch_config must be the first field");
-    phy_data_rx->phy_pdcch_config.nb_search_space = 0;
-    memset(&phy_data_rx->dlsch_config, 0, sizeof(*phy_data_rx) - offsetof(nr_phy_data_t, dlsch_config));
+    nr_ue_reset_phy_data_rx(phy_data_rx);
     int ret = UE_dl_preprocessing(UE, &curMsgRx->proc, tx_wait_for_dlsch, &curMsgRx->phy_data, &stats_printed, &sl_stats_printed);
     if (ret != INT_MAX)
       shiftForNextFrame = ret;

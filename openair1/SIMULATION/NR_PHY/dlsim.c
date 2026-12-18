@@ -1131,6 +1131,7 @@ int main(int argc, char **argv)
       UE_harq_process->activated_slot = UE_proc.nr_slot_rx;
 
       while (round < num_rounds && !UE_harq_process->decodeResult && !stop) {
+        nr_ue_reset_phy_data_rx(&phy_data);
         reset_sched_response(Sched_INFO, frame, slot, 0, 0);
         clear_nr_nfapi_information(cell, frame, slot);
         UE_info->UE_sched_ctrl.harq_processes[harq_pid].ndi = !(trial&1);
