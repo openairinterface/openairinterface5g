@@ -1357,6 +1357,13 @@ int main(int argc, char **argv)
 
         pbch_processing(UE, &UE_proc, &phy_data);
         pdcch_processing(UE, &UE_proc, &phy_data, 0);
+        if (!dlsch0->active) {
+          // No DLSCH grant reached L1 in this slot: DCI not decoded (or dropped by MAC). Count it as a NACK.
+          n_errors[round]++;
+          round_trials[round]++;
+          round++;
+          continue;
+        }
         NR_DL_UE_HARQ_t *decode_harq = &UE->dl_harq_processes[0][phy_data.dlsch_config.harq_process_nbr];
         decode_harq->activated_frame = UE_proc.frame_rx;
         decode_harq->activated_slot = UE_proc.nr_slot_rx;
