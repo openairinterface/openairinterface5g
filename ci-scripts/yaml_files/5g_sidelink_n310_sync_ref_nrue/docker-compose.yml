@@ -18,7 +18,7 @@ services:
       core: -1
     environment:
       USE_ADDITIONAL_OPTIONS: --sl-mode 2 --sync-ref 4 --ue-rxgain 65 --ue-txgain 10
-        --usrp-args type=n3xx,name=ni-n3xx-31641B9,addr=192.168.10.2 --rx_subdev B:1 --tx_subdev B:1
+        --usrp-args type=n3xx,addr=192.168.10.2 --rx_subdev B:1 --tx_subdev B:1
         -A 90 --tune-offset 20000000 --log_config.global_log_options level,nocolor,time
     volumes:
     - ../../conf_files/sl_sync_ref.conf:/opt/oai-nr-ue/etc/nr-ue.conf:ro
