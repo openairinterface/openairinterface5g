@@ -70,11 +70,6 @@ configmodule_interface_t *uniqCfg = NULL;
 /* PHY_vars_UE_g referenced by probe.c (LTE UTIL lib) */
 void *PHY_vars_UE_g = NULL;
 
-/* Stubs for symbols pulled in by the linker but not needed */
-void signal_rrc_msg(void) { abort(); }
-void signal_rrc_state_changed_to(void) { abort(); }
-void signal_ue_id(void) { abort(); }
-
 /* E1AP stubs (pulled in by cucp_cuup_direct.c in libe1_if) */
 void e1_bearer_context_setup(const e1ap_bearer_setup_req_t *req) { abort(); }
 void e1_bearer_context_modif(const e1ap_bearer_mod_req_t *req) { abort(); }

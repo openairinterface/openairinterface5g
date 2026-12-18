@@ -73,3 +73,24 @@ void configure_nr_nfapi_vnf(eth_params_t params)
 void trs_freq_correction(PHY_VARS_NR_UE *ue, int cfo)
 {
 }
+
+#ifdef E2_AGENT
+#include "openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_rc_extern.h"
+
+// L2_NR calls the E2SM-RC under E2_AGENT, but the E2 RAN functions
+// are not linked into simulators.
+void signal_rrc_msg(const nr_rrc_class_e nr_channel, const uint32_t rrc_msg_id, const byte_array_t rrc_ba)
+{
+  AssertFatal(false, "`signal_rrc_msg` called in a simulator\n");
+}
+
+void signal_ue_id(const gNB_RRC_UE_t *rrc_ue_context, const uint16_t class, const uint32_t msg_id)
+{
+  AssertFatal(false, "`signal_ue_id` called in a simulator\n");
+}
+
+void signal_rrc_state_changed_to(const gNB_RRC_UE_t *rrc_ue_context, const rrc_state_e2sm_rc_e rrc_state)
+{
+  AssertFatal(false, "`signal_rrc_state_changed_to` called in a simulator\n");
+}
+#endif

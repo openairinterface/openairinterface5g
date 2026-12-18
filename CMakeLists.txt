@@ -520,6 +520,7 @@ if(ENABLE_TESTS)
 endif()
 if(E2_AGENT)
   target_compile_definitions(ngap PRIVATE E2_AGENT)
+  target_link_libraries(ngap PRIVATE e2_setup_msg_store)
 endif()
 
 #M2AP
@@ -616,6 +617,7 @@ target_link_libraries(f1ap PRIVATE ngap nr_rrc ds f1ap_lib)
 target_include_directories(f1ap PRIVATE ${F1AP_DIR} ${F1AP_DIR}/lib)
 if(E2_AGENT)
   target_compile_definitions(f1ap PRIVATE E2_AGENT)
+  target_link_libraries(f1ap PRIVATE e2_setup_msg_store)
 endif()
 
 # LPP
@@ -1994,6 +1996,10 @@ endif()
 
 add_library(physim_common OBJECT ${OPENAIR1_DIR}/SIMULATION/NR_PHY/nr_unitary_common.c)
 target_link_libraries(physim_common PRIVATE UTIL)
+if(E2_AGENT)
+  target_compile_definitions(physim_common PRIVATE E2_AGENT)
+  target_link_libraries(physim_common PRIVATE asn1_nr_rrc_hdrs asn1_lte_rrc_hdrs)
+endif()
 
 add_executable(nr_dlschsim ${OPENAIR1_DIR}/SIMULATION/NR_PHY/dlschsim.c)
 target_link_libraries(nr_dlschsim PRIVATE
