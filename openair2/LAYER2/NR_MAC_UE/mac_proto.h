@@ -352,8 +352,6 @@ int nr_rrc_mac_config_req_sl_preconfig(module_id_t module_id,
                                        NR_SL_PreconfigurationNR_r16_t *sl_preconfiguration,
                                        uint8_t sync_source);
 
-uint16_t count_on_bits(const uint8_t *buf, size_t size);
-
 void nr_rrc_mac_transmit_slss_req(module_id_t module_id,
                                   uint8_t *sl_mib_payload,
                                   uint16_t tx_slss_id,
@@ -434,7 +432,6 @@ void nr_ue_sl_psfch_scheduler(NR_UE_MAC_INST_t *mac,
                               uint16_t slot,
                               long psfch_period,
                               nr_sidelink_indication_t *sl_ind,
-                              const NR_SL_BWP_ConfigCommon_r16_t *sl_bwp,
                               sl_nr_tx_config_request_t *tx_config,
                               uint8_t *config_type);
 
@@ -467,6 +464,13 @@ void extract_pssch_sci_pdu(uint64_t *sci2_payload,
                            nr_sci_pdu_t *sci_pdu,
                            nr_sci_format_t sci2_format);
 
+uint32_t nr_sl_compute_tbs(const sl_nr_ue_mac_params_t *sl_mac_params,
+                           const NR_SL_BWP_ConfigCommon_r16_t *sl_bwp,
+                           const NR_SL_ResourcePool_r16_t *sl_res_pool,
+                           const nr_sci_pdu_t *sci_pdu,
+                           const nr_sci_pdu_t *sci2_pdu,
+                           const sl_nr_tx_config_pscch_pssch_pdu_t *pdu);
+
 void fill_pssch_pscch_pdu(sl_nr_ue_mac_params_t *sl_mac_params,
                           sl_nr_tx_config_pscch_pssch_pdu_t *nr_sl_pssch_pscch_pdu,
                           const NR_SL_BWP_ConfigCommon_r16_t *sl_bwp,
@@ -497,16 +501,13 @@ void fill_psfch_params_tx(NR_UE_MAC_INST_t *mac,
                           sl_nr_rx_indication_t *rx_ind,
                           int pdu_id,
                           long psfch_period,
-                          uint16_t sched_frame,
-                          uint16_t sched_slot,
                           uint8_t ack_nack,
                           psfch_params_t *psfch_params,
-                          const int nr_slots_frame,
                           int psfch_index);
 
 void fill_psfch_params_rx(sl_nr_rx_config_request_t *rx_config, sl_nr_tx_rx_config_psfch_pdu_t *psfch_pdu, psfch_params_t *psfch_params, NR_UE_sl_harq_t *cur_harq, NR_UE_MAC_INST_t *mac, long psfch_period, const uint16_t slot, uint16_t peer_id);
 
-void configure_psfch_params_rx(int module_idP, NR_UE_MAC_INST_t *mac, sl_nr_rx_config_request_t *rx_config);
+void configure_psfch_params_rx(NR_UE_MAC_INST_t *mac, sl_nr_rx_config_request_t *rx_config);
 
 void reset_sched_psfch(NR_UE_MAC_INST_t *mac, int frameP,int slotP);
 
@@ -514,7 +515,7 @@ void handle_nr_ue_sl_harq(module_id_t mod_id, frame_t frame, sub_frame_t slot, s
 
 void handle_nr_ue_sl_psfch(module_id_t mod_id, frame_t frame, sub_frame_t slot, const sl_nr_psfch_pdu_t *rx_psfch_pdu);
 
-void abort_nr_ue_sl_harq(NR_UE_MAC_INST_t *mac, int8_t harq_pid, NR_SL_UE_info_t *UE_info);
+void abort_nr_ue_sl_harq(int8_t harq_pid, NR_SL_UE_info_t *UE_info);
 
 int nr_ue_sl_acknack_scheduling(NR_UE_MAC_INST_t *mac, sl_nr_rx_indication_t *rx_ind,
                                 long psfch_period, uint16_t frame, uint16_t slot, const int nr_slots_frame);
@@ -568,14 +569,13 @@ seq_arr_t* get_candidate_resources(frameslot_t *frame_slot,
 
 seq_arr_t get_nr_sl_comm_opportunities(NR_UE_MAC_INST_t *mac,
                                     uint64_t abs_idx_cur_slot,
-                                    uint8_t bwp_id,
                                     uint16_t mu,
                                     uint16_t pool_id,
                                     uint8_t t1,
                                     uint16_t t2,
                                     uint8_t psfch_period);
 
-bool is_sl_slot(NR_UE_MAC_INST_t *mac, BIT_STRING_t *phy_sl_bitmap, size_t phy_map_sz, uint64_t abs_slot);
+bool is_sl_slot(BIT_STRING_t *phy_sl_bitmap, size_t phy_map_sz, uint64_t abs_slot);
 
 void validate_selected_sl_slot(NR_UE_MAC_INST_t *mac, bool tx, bool rx, NR_TDD_UL_DL_ConfigCommon_t *conf, frameslot_t frame_slot);
 
@@ -583,11 +583,12 @@ bool check_t1_within_tproc1(uint8_t mu, uint16_t t1_slots);
 
 NR_SL_ResourcePool_r16_t* get_resource_pool(NR_UE_MAC_INST_t *mac, uint16_t pool_id);
 
-bool slot_has_psfch(NR_UE_MAC_INST_t *mac, BIT_STRING_t *phy_sl_bitmap, uint64_t abs_index_cur_slot, uint8_t psfch_period, size_t phy_sl_map_size, NR_TDD_UL_DL_ConfigCommon_t *conf);
+bool slot_has_psfch(const SL_ResourcePool_params_t *pool, uint64_t abs_index_cur_slot, uint8_t psfch_period, size_t phy_sl_map_size);
 size_t sl_abs_slot_to_bit_pos(uint64_t abs_slot, size_t phy_map_sz);
-bool sl_slot_carries_psfch(const BIT_STRING_t *phy_sl_bitmap, size_t phy_map_sz, uint64_t abs_slot, uint8_t psfch_period);
-int64_t get_feedback_abs_slot(const BIT_STRING_t *phy_sl_bitmap, size_t phy_map_sz, uint64_t tx_abs_slot, uint8_t min_time_gap, uint8_t psfch_period);
-int sl_psfch_pssch_slot_index(const BIT_STRING_t *phy_sl_bitmap, size_t phy_map_sz, uint64_t abs_slot,
+/* Pool bitmap and cached counts must be read under mac->if_mutex. */
+bool sl_slot_carries_psfch(const SL_ResourcePool_params_t *pool, size_t phy_map_sz, uint64_t abs_slot, uint8_t psfch_period);
+int64_t get_feedback_abs_slot(const SL_ResourcePool_params_t *pool, size_t phy_map_sz, uint64_t tx_abs_slot, uint8_t min_time_gap, uint8_t psfch_period);
+int sl_psfch_pssch_slot_index(const SL_ResourcePool_params_t *pool, size_t phy_map_sz, uint64_t abs_slot,
                               uint8_t min_time_gap, uint8_t psfch_period);
 int32_t nr_sl_psfch_feedback_offset(const NR_UE_MAC_INST_t *mac, uint64_t pssch_abs_slot);
 

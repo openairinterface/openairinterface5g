@@ -388,6 +388,17 @@ void nr_ue_sl_phy_config_request(nr_sl_phy_config_t *phy_config)
   }
 }
 
+static void sl_take_psfch_rx_pdus(nr_phy_data_t *phy_data, sl_nr_rx_config_request_pdu_t *rx_pdu)
+{
+  DevAssert(rx_pdu->rx_psfch_pdu_list != NULL);
+  free(phy_data->psfch_pdu_list);
+  phy_data->psfch_pdu_list = rx_pdu->rx_psfch_pdu_list;
+  phy_data->num_psfch_pdus = rx_pdu->num_psfch_pdus;
+  // PHY owns the list until decoding completes; MAC cleanup must not free it.
+  rx_pdu->rx_psfch_pdu_list = NULL;
+  rx_pdu->num_psfch_pdus = 0;
+}
+
 /*
  * MAC sends the scheduled response with either TX configrequest for Sidelink Transmission requests
  * or RX config request for Sidelink Reception requests.
@@ -420,13 +431,7 @@ void sl_handle_scheduled_response(nr_scheduled_response_t *scheduled_response)
           phy_data->sl_rx_action = SL_NR_CONFIG_TYPE_RX_PSCCH_PSFCH;
         phy_data->nr_sl_pscch_pdu = sl_rx_config->sl_rx_config_list[0].rx_pscch_config_pdu;
         if (phy_data->sl_rx_action == SL_NR_CONFIG_TYPE_RX_PSCCH_PSFCH) {
-          DevAssert(sl_rx_config->sl_rx_config_list[0].rx_psfch_pdu_list != NULL);
-          phy_data->psfch_pdu_list = calloc(sl_rx_config->sl_rx_config_list[0].num_psfch_pdus,
-                                            sizeof(*phy_data->psfch_pdu_list));
-          memcpy(phy_data->psfch_pdu_list,
-                 sl_rx_config->sl_rx_config_list[0].rx_psfch_pdu_list,
-                 sl_rx_config->sl_rx_config_list[0].num_psfch_pdus * sizeof(*phy_data->psfch_pdu_list));
-          phy_data->num_psfch_pdus = sl_rx_config->sl_rx_config_list[0].num_psfch_pdus;
+          sl_take_psfch_rx_pdus(phy_data, &sl_rx_config->sl_rx_config_list[0]);
         }
         LOG_D(NR_PHY, "Recvd CONFIG_TYPE_RX_PSCCH\n");
         break;
@@ -451,24 +456,13 @@ void sl_handle_scheduled_response(nr_scheduled_response_t *scheduled_response)
         slsch->active = true;
         LOG_D(NR_PHY, "%4d.%2d Recvd %s\n", sl_rx_config->sfn, sl_rx_config->slot, sl_rx_action[phy_data->sl_rx_action]);
         if (phy_data->sl_rx_action == SL_NR_CONFIG_TYPE_RX_PSSCH_SLSCH_PSFCH) {
-          DevAssert(sl_rx_config->sl_rx_config_list[0].rx_psfch_pdu_list != NULL);
-          free(phy_data->psfch_pdu_list);
-          phy_data->psfch_pdu_list = calloc(sl_rx_config->sl_rx_config_list[0].num_psfch_pdus, sizeof(sl_nr_tx_rx_config_psfch_pdu_t));
-          memcpy(phy_data->psfch_pdu_list, sl_rx_config->sl_rx_config_list[0].rx_psfch_pdu_list,
-                 sl_rx_config->sl_rx_config_list[0].num_psfch_pdus * sizeof(sl_nr_tx_rx_config_psfch_pdu_t));
-          phy_data->num_psfch_pdus = sl_rx_config->sl_rx_config_list[0].num_psfch_pdus;
+          sl_take_psfch_rx_pdus(phy_data, &sl_rx_config->sl_rx_config_list[0]);
         }
         break;
       case SL_NR_CONFIG_TYPE_RX_PSFCH:
         phy_data->sl_rx_action = SL_NR_CONFIG_TYPE_RX_PSFCH;
-        DevAssert(sl_rx_config->sl_rx_config_list[0].rx_psfch_pdu_list != NULL);
         DevAssert(sl_rx_config->sl_rx_config_list[0].num_psfch_pdus > 0);
-        phy_data->psfch_pdu_list = calloc(sl_rx_config->sl_rx_config_list[0].num_psfch_pdus,
-                                          sizeof(sl_nr_tx_rx_config_psfch_pdu_t));
-        memcpy(phy_data->psfch_pdu_list,
-               sl_rx_config->sl_rx_config_list[0].rx_psfch_pdu_list,
-               sl_rx_config->sl_rx_config_list[0].num_psfch_pdus * sizeof(sl_nr_tx_rx_config_psfch_pdu_t));
-        phy_data->num_psfch_pdus = sl_rx_config->sl_rx_config_list[0].num_psfch_pdus;
+        sl_take_psfch_rx_pdus(phy_data, &sl_rx_config->sl_rx_config_list[0]);
         LOG_D(NR_PHY,
               "%4d.%2d Recvd %s (%u HARQ feedback resource(s))\n",
               sl_rx_config->sfn,

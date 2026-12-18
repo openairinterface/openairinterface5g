@@ -11,6 +11,9 @@
 int get_bit_from_map(const uint8_t *buf, size_t bit_pos);
 void append_bit(uint8_t *buf, size_t bit_pos, int bit_value);
 
+/* sl_slot_counts needs bitmap_size_bytes + 1 entries. Counts precede each byte. */
+void nr_sl_build_slot_counts(const uint8_t *bitmap, size_t bitmap_size_bytes, uint32_t *sl_slot_counts);
+
 /* TS 38.214 clause 8 requires every symbol from sl-StartSymbol through
  * sl-LengthSymbols to be semi-statically configured as UL. */
 int nr_sl_tdd_slot_supports_symbols(size_t relative_slot,

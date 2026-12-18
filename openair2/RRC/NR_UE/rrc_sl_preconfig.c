@@ -82,8 +82,7 @@ static void prepare_NR_SL_SyncConfig(NR_SL_SyncConfig_r16_t *sl_syncconfig)
 }
 
 static void prepare_NR_SL_ResourcePool(NR_SL_ResourcePool_r16_t *sl_res_pool,
-                                       uint16_t is_txpool,
-                                       uint16_t is_sl_syncsource)
+                                       uint16_t is_txpool)
 {
 
   // PSCCH configuration
@@ -215,7 +214,6 @@ static void prepare_NR_SL_ResourcePool(NR_SL_ResourcePool_r16_t *sl_res_pool,
    * Mode-2 resource selection chooses actual transmissions without imposing
    * an additional sync-role-dependent 50% duty cycle. */
   memset(sl_res_pool->ext1->sl_TimeResource_r16->buf, 0xff, sl_res_pool->ext1->sl_TimeResource_r16->size);
-  (void)is_sl_syncsource;
 
   // mask out unused bits
   sl_res_pool->ext1->sl_TimeResource_r16->buf[sl_res_pool->ext1->sl_TimeResource_r16->size - 1] &= (0 - (1 << (sl_res_pool->ext1->sl_TimeResource_r16->bits_unused)));
@@ -368,8 +366,7 @@ static void prepare_NR_SL_ResourcePool(NR_SL_ResourcePool_r16_t *sl_res_pool,
 
 static void prepare_NR_SL_BWPConfigCommon(NR_SL_BWP_ConfigCommon_r16_t *sl_bwp,
                                    uint16_t num_tx_pools,
-                                   uint16_t num_rx_pools,
-                                   uint16_t sl_syncsource)
+                                   uint16_t num_rx_pools)
 {
 
   sl_bwp->sl_BWP_Generic_r16 = calloc(1, sizeof(NR_SL_BWP_Generic_r16_t));
@@ -420,7 +417,7 @@ static void prepare_NR_SL_BWPConfigCommon(NR_SL_BWP_ConfigCommon_r16_t *sl_bwp,
     sl_bwp->sl_BWP_PoolConfigCommon_r16->sl_RxPool_r16 = calloc(1, sizeof(*sl_bwp->sl_BWP_PoolConfigCommon_r16->sl_RxPool_r16));
     ASN_SEQUENCE_ADD(&sl_bwp->sl_BWP_PoolConfigCommon_r16->sl_RxPool_r16->list, respool);
     // Fill RX resource pool
-    prepare_NR_SL_ResourcePool(sl_bwp->sl_BWP_PoolConfigCommon_r16->sl_RxPool_r16->list.array[0], 0, sl_syncsource);
+    prepare_NR_SL_ResourcePool(sl_bwp->sl_BWP_PoolConfigCommon_r16->sl_RxPool_r16->list.array[0], 0);
   } else 
     sl_bwp->sl_BWP_PoolConfigCommon_r16->sl_RxPool_r16 = NULL;
 
@@ -439,7 +436,7 @@ static void prepare_NR_SL_BWPConfigCommon(NR_SL_BWP_ConfigCommon_r16_t *sl_bwp,
     sl_bwp->sl_BWP_PoolConfigCommon_r16->sl_TxPoolSelectedNormal_r16->list.array[0]->sl_ResourcePoolID_r16 = 0;
     sl_bwp->sl_BWP_PoolConfigCommon_r16->sl_TxPoolSelectedNormal_r16->list.array[0]->sl_ResourcePool_r16 = calloc(1, sizeof(NR_SL_ResourcePool_r16_t));
     // Fill tx resource pool
-    prepare_NR_SL_ResourcePool(sl_bwp->sl_BWP_PoolConfigCommon_r16->sl_TxPoolSelectedNormal_r16->list.array[0]->sl_ResourcePool_r16, 1, sl_syncsource);
+    prepare_NR_SL_ResourcePool(sl_bwp->sl_BWP_PoolConfigCommon_r16->sl_TxPoolSelectedNormal_r16->list.array[0]->sl_ResourcePool_r16, 1);
   } else 
     sl_bwp->sl_BWP_PoolConfigCommon_r16->sl_TxPoolSelectedNormal_r16 = NULL;
 
@@ -448,8 +445,7 @@ static void prepare_NR_SL_BWPConfigCommon(NR_SL_BWP_ConfigCommon_r16_t *sl_bwp,
 
 static void prepare_NR_SL_FreqConfigCommon(NR_SL_FreqConfigCommon_r16_t *sl_fcfg,
                                     uint16_t num_tx_pools,
-                                    uint16_t num_rx_pools,
-                                    uint16_t sl_syncsource)
+                                    uint16_t num_rx_pools)
 {
 
   // Sub carrier spacing used on this frequency configured.
@@ -486,7 +482,7 @@ static void prepare_NR_SL_FreqConfigCommon(NR_SL_FreqConfigCommon_r16_t *sl_fcfg
   NR_SL_BWP_ConfigCommon_r16_t *bwpcfgcommon = calloc(1, sizeof(*bwpcfgcommon));
   sl_fcfg->sl_BWP_List_r16 = calloc(1, sizeof(*sl_fcfg->sl_BWP_List_r16));
   ASN_SEQUENCE_ADD(&sl_fcfg->sl_BWP_List_r16->list, bwpcfgcommon);
-  prepare_NR_SL_BWPConfigCommon(sl_fcfg->sl_BWP_List_r16->list.array[0], num_tx_pools, num_rx_pools, sl_syncsource);
+  prepare_NR_SL_BWPConfigCommon(sl_fcfg->sl_BWP_List_r16->list.array[0], num_tx_pools, num_rx_pools);
 
   // sync prio between GNSS and gNB/eNB
   sl_fcfg->sl_SyncPriority_r16 = calloc(1, sizeof(long));
@@ -505,8 +501,7 @@ static void prepare_NR_SL_FreqConfigCommon(NR_SL_FreqConfigCommon_r16_t *sl_fcfg
 }
 
 NR_SL_PreconfigurationNR_r16_t *prepare_NR_SL_PRECONFIGURATION(uint16_t num_tx_pools,
-                                                               uint16_t num_rx_pools,
-                                                               uint16_t sl_syncsource)
+                                                               uint16_t num_rx_pools)
 {
 
   NR_SL_PreconfigurationNR_r16_t *sl_preconfiguration = CALLOC(1, sizeof(NR_SL_PreconfigurationNR_r16_t));
@@ -519,7 +514,7 @@ NR_SL_PreconfigurationNR_r16_t *prepare_NR_SL_PRECONFIGURATION(uint16_t num_tx_p
   ASN_SEQUENCE_ADD(&sl_preconfig->sl_PreconfigFreqInfoList_r16->list, freqcfgcommon);
 
   prepare_NR_SL_FreqConfigCommon(sl_preconfig->sl_PreconfigFreqInfoList_r16->list.array[0],
-                                 num_tx_pools, num_rx_pools, sl_syncsource);
+                                 num_tx_pools, num_rx_pools);
 
   // NR Frequency list
   sl_preconfig->sl_PreconfigNR_AnchorCarrierFreqList_r16 = NULL;
@@ -648,7 +643,7 @@ int configure_NR_SL_Preconfig(NR_UE_RRC_INST_t *rrc,int sync_source)
   if (sync_source) {
     //SL-Preconfiguration with 1 txpool, 0 rxpool if UE is a syncsource
     num_txpools = 1;
-    sl_preconfig = prepare_NR_SL_PRECONFIGURATION(num_txpools,num_rxpools,sync_source);
+    sl_preconfig = prepare_NR_SL_PRECONFIGURATION(num_txpools,num_rxpools);
 
     if (LOG_DEBUGFLAG(DEBUG_ASN1)) {
       xer_fprint(stdout, &asn_DEF_NR_SL_PreconfigurationNR_r16, sl_preconfig);
@@ -656,7 +651,7 @@ int configure_NR_SL_Preconfig(NR_UE_RRC_INST_t *rrc,int sync_source)
   } else {
     //SL-Preconfiguration with 0 txpool, 1 rxpool if UE is not a syncsource
     num_rxpools = 1;
-    sl_preconfig = prepare_NR_SL_PRECONFIGURATION(num_txpools,num_rxpools,sync_source);
+    sl_preconfig = prepare_NR_SL_PRECONFIGURATION(num_txpools,num_rxpools);
 
     if (LOG_DEBUGFLAG(DEBUG_ASN1)) {
       xer_fprint(stdout, &asn_DEF_NR_SL_PreconfigurationNR_r16, sl_preconfig);

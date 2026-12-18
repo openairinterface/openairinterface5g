@@ -647,6 +647,21 @@ pipeline {
             }
           }
         }
+        stage ("Sidelink-OAIUE") {
+          when { expression {do5GUeTest} }
+          steps {
+            script {
+              triggerDownstreamJob ('RAN-Sidelink-OAIUE')
+            }
+          }
+          post {
+            always {
+              script {
+                finalizeDownstreamJob('RAN-Sidelink-OAIUE')
+              }
+            }
+          }
+        }
         stage ("SA-OAIUE-CN5G") {
           when { expression {do5Gtest || do5GUeTest} }
           steps {

@@ -4,6 +4,16 @@
 
 #include "nr_sl_slot_bitmap.h"
 #include "common/utils/utils.h"
+#include "common/utils/bits.h"
+
+void nr_sl_build_slot_counts(const uint8_t *bitmap, size_t bitmap_size_bytes, uint32_t *sl_slot_counts)
+{
+  sl_slot_counts[0] = 0;
+  for (size_t byte = 0; byte < bitmap_size_bytes; byte++) {
+    const uint32_t bits = bitmap[byte];
+    sl_slot_counts[byte + 1] = sl_slot_counts[byte] + count_bits(&bits, 1);
+  }
+}
 
 int get_bit_from_map(const uint8_t *buf, size_t bit_pos)
 {

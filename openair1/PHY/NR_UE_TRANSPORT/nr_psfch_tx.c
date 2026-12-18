@@ -14,8 +14,7 @@
 #include "T.h"
 
 
-void nr_generate_psfch0(const PHY_VARS_NR_UE *ue,
-                        c16_t **txdataF,
+void nr_generate_psfch0(c16_t **txdataF,
                         const NR_DL_FRAME_PARMS *frame_parms,
                         const int16_t amp,
                         const int nr_slot_tx,

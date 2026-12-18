@@ -224,6 +224,12 @@ please also refer to the [dedicated documentation](../docker/README.md).
     https://github.com/duranta-project/openairinterface5g/labels/5G-NR
     https://github.com/duranta-project/openairinterface5g/labels/nrUE
   - Details: OpenShift cluster for CN deployment and container images for gNB and UE deployment
+- [RAN-Sidelink-OAIUE](https://jenkins-oai.eurecom.fr/job/RAN-Sidelink-OAIUE/)
+  - Purpose: NR sidelink Mode 2 OTA test: PSBCH synchronization, ping, and bidirectional 5 Mbps UDP traffic
+  - Hardware: 2x USRP N310 (synchronization-reference UE on caracal, nearby UE on avra)
+  - Labels:
+    https://github.com/duranta-project/openairinterface5g/labels/nrUE
+  - Details: containerized nrUEs; [testcase](../ci-scripts/xml_files/container_sidelink_n310_nrue.xml)
 - [RAN-SA-AERIAL-CN5G](https://jenkins-oai.eurecom.fr/job/RAN-SA-AERIAL-CN5G/)
   - Purpose: 5G-NR SA test setup with NVIDIA Aerial
   - Hardware: WNC RU + NVIDIA Aerial cuBB, Quectel UE

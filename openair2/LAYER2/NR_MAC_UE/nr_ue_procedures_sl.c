@@ -507,18 +507,7 @@ uint8_t sl_determine_sci_1a_len(uint16_t *num_subchannels,
   return sci_1a_len;
 }
 
-/* count_bits() in common/utils/bits.h counts whole uint32_t words; an ASN.1
-   BIT_STRING buffer is a byte array of arbitrary length, so popcount per byte. */
-uint16_t count_on_bits(const uint8_t *buf, size_t size)
-{
-  uint16_t count = 0;
-  for (size_t i = 0; i < size; i++)
-    count += __builtin_popcount(buf[i]);
-  return count;
-}
-
-static void compute_params(int module_idP,
-                           const NR_SL_ResourcePool_r16_t *resource_pool,
+static void compute_params(SL_ResourcePool_params_t *pool,
                            psfch_params_t *psfch_params,
                            uint16_t pssch_start_subchannel,
                            uint16_t pssch_num_subchannels,
@@ -527,16 +516,15 @@ static void compute_params(int module_idP,
                            uint8_t cast_type,
                            uint16_t feedback_member_id)
 {
-  (void)module_idP;
+  const NR_SL_ResourcePool_r16_t *resource_pool = pool->respool;
   if (!resource_pool || !resource_pool->sl_PSFCH_Config_r16
       || resource_pool->sl_PSFCH_Config_r16->present != NR_SetupRelease_SL_PSFCH_Config_r16_PR_setup)
       return;
 
   NR_SL_PSFCH_Config_r16_t *sl_psfch_config = resource_pool->sl_PSFCH_Config_r16->choice.setup;
   const int sl_num_muxcs_pair[4] = {1, 2, 3, 6};
-  uint8_t *rb_buf = sl_psfch_config->sl_PSFCH_RB_Set_r16->buf;
-  size_t size = sl_psfch_config->sl_PSFCH_RB_Set_r16->size / sizeof(rb_buf[0]);
-  uint16_t m_psfch_prb_set = count_on_bits(rb_buf, size);
+  size_t size = sl_psfch_config->sl_PSFCH_RB_Set_r16->size;
+  uint16_t m_psfch_prb_set = pool->num_psfch_rbs;
   long sl_numsubchannel = *resource_pool->sl_NumSubchannel_r16;
   const uint8_t psfch_periods[] = {0,1,2,4};
   long n_psfch_pssch = (sl_psfch_config->sl_PSFCH_Period_r16)
@@ -602,32 +590,15 @@ static void compute_params(int module_idP,
   LOG_D(NR_MAC, "PSFCH resource %u: PRB offset %u, cyclic-shift pair %u\n", psfch_rsc_idx, prb_offset, cyclic_shift_pair);
   psfch_params->m0 = table_16_3_1[n_psfch_cs][cyclic_shift_pair];
 
-  /* Keep the actual configured RB indices.  The RB set is an ASN.1 BIT
-   * STRING (MSB first) and is not required to be contiguous. */
-  psfch_params->rb_set = calloc(m_psfch_prb_set, sizeof(*psfch_params->rb_set));
-  const size_t num_rb_bits = (size << 3) - sl_psfch_config->sl_PSFCH_RB_Set_r16->bits_unused;
-  uint16_t rb_ordinal = 0;
-  for (size_t rb = 0; rb < num_rb_bits; rb++) {
-    if (rb_buf[rb >> 3] & (1U << (7 - (rb & 7))))
-      psfch_params->rb_set[rb_ordinal++] = rb;
-  }
-  DevAssert(rb_ordinal == m_psfch_prb_set);
+  psfch_params->rb_set = pool->psfch_rbs;
   psfch_params->num_psfch_slots = n_psfch_pssch;
   psfch_params->selected_subchannel = selected_subchannel;
   psfch_params->num_rbs = m_psfch_prb_set;
   psfch_params->prbs_per_subchannel_slot = m_psfch_subch_slot;
   psfch_params->prb_ordinal_base = selected_subchannel * n_psfch_pssch * m_psfch_subch_slot + prb_offset;
-    }
-
-static void free_psfch_params(psfch_params_t *psfch_params, long psfch_period)
-{
-  (void)psfch_period;
-  free(psfch_params->rb_set);
-  psfch_params->rb_set = NULL;
 }
 
-static void configure_psfch_params_tx(int module_idP,
-                               NR_UE_MAC_INST_t *mac,
+static void configure_psfch_params_tx(NR_UE_MAC_INST_t *mac,
                                sl_nr_rx_indication_t *rx_ind,
                                int pdu_id)
 {
@@ -654,8 +625,7 @@ static void configure_psfch_params_tx(int module_idP,
     return;
   LOG_D(NR_MAC, "tx_frame %4u.%2u, ack_nack %d rx: %4u.%2u\n", tx_frame, tx_slot, ack_nack, rx_ind->sfn, rx_ind->slot);
   psfch_params_t psfch_params = {0};
-  compute_params(module_idP,
-                 mac->sl_rx_res_pool,
+  compute_params(mac->SL_MAC_PARAMS->sl_RxPool[0],
                  &psfch_params,
                  rx_slsch->pssch_start_subchannel,
                  rx_slsch->pssch_num_subchannels,
@@ -670,13 +640,9 @@ static void configure_psfch_params_tx(int module_idP,
                          rx_ind,
                          pdu_id,
                          psfch_period,
-                         tx_frame,
-                         tx_slot,
                          ack_nack,
                          &psfch_params,
-                         nr_slots_frame,
                          psfch_index);
-  free_psfch_params(&psfch_params, psfch_period);
 }
 
 /* get_feedback_slot() was removed.  The active path uses get_feedback_abs_slot()
@@ -747,11 +713,8 @@ void fill_psfch_params_tx(NR_UE_MAC_INST_t *mac,
                           sl_nr_rx_indication_t *rx_ind,
                           int pdu_id,
                           long psfch_period,
-                          uint16_t frame,
-                          uint16_t slot,
                           uint8_t ack_nack,
                           psfch_params_t *psfch_params,
-                          const int nr_slots_frame,
                           int psfch_index)
 {
   NR_SL_BWP_Generic_r16_t *sl_bwp = mac->sl_bwp->sl_BWP_Generic_r16;
@@ -807,7 +770,7 @@ void fill_psfch_params_tx(NR_UE_MAC_INST_t *mac,
                                      ? psfch_time_gaps[*cfg->sl_MinTimeGapPSFCH_r16]
                                      : 2;
     int prb_row = sl_psfch_pssch_slot_index(
-        &sl_rx_pool->phy_sl_bitmap, rx_map_sz, pssch_abs_tx, min_time_gap, (uint8_t)psfch_period);
+        sl_rx_pool, rx_map_sz, pssch_abs_tx, min_time_gap, (uint8_t)psfch_period);
     const uint16_t rb_ordinal = psfch_params->prb_ordinal_base + prb_row * psfch_params->prbs_per_subchannel_slot;
     DevAssert(prb_row >= 0 && prb_row < psfch_params->num_psfch_slots);
     DevAssert(rb_ordinal < psfch_params->num_rbs);
@@ -880,7 +843,7 @@ void update_harq_lists(NR_UE_MAC_INST_t *mac, frame_t frame, sub_frame_t slot, N
       harq->feedback_slot = -1;
       harq->is_waiting = false;
       if (harq->round >= HARQ_ROUND_MAX - 1) {
-        abort_nr_ue_sl_harq(mac, cur, UE);
+        abort_nr_ue_sl_harq(cur, UE);
       } else {
         id_list_push_back(&sched_ctrl->retrans_sl_harq, cur);
         harq->round++;
@@ -890,8 +853,7 @@ void update_harq_lists(NR_UE_MAC_INST_t *mac, frame_t frame, sub_frame_t slot, N
   }
 }
 
-void configure_psfch_params_rx(int module_idP,
-                            NR_UE_MAC_INST_t *mac,
+void configure_psfch_params_rx(NR_UE_MAC_INST_t *mac,
                             sl_nr_rx_config_request_t *rx_config)
 {
   const uint16_t slot = rx_config->slot;
@@ -905,7 +867,7 @@ void configure_psfch_params_rx(int module_idP,
   uint16_t num_subch = sl_get_num_subch(mac->sl_tx_res_pool);
   const int max_psfch_pdus = psfch_period * num_subch;
   free(rx_config->sl_rx_config_list[0].rx_psfch_pdu_list);
-  rx_config->sl_rx_config_list[0].rx_psfch_pdu_list = calloc(max_psfch_pdus, sizeof(sl_nr_tx_rx_config_psfch_pdu_t));
+  rx_config->sl_rx_config_list[0].rx_psfch_pdu_list = NULL;
   rx_config->sl_rx_config_list[0].num_psfch_pdus = 0;
   NR_SL_UEs_t *UE_info = &mac->sl_info;
 
@@ -917,11 +879,11 @@ void configure_psfch_params_rx(int module_idP,
   SL_UE_iterator(UE_info->list, UE)
   {
     NR_SL_UE_sched_ctrl_t *sched_ctrl = &UE->UE_sched_ctrl;
-    NR_UE_sl_harq_t **matched_harqs = (NR_UE_sl_harq_t **) calloc(sched_ctrl->feedback_sl_harq.len, sizeof(NR_UE_sl_harq_t *));
-    int matched_sz = find_current_slot_harqs(frame, slot, sched_ctrl, matched_harqs);
-    LOG_D(NR_MAC, "%s matched_sz %d\n", __FUNCTION__, matched_sz);
-    for (int i = 0; i < matched_sz; i++) {
-      NR_UE_sl_harq_t *cur_harq = matched_harqs[i];
+    for (int harq_id = sched_ctrl->feedback_sl_harq.head; harq_id != -1;
+         harq_id = sched_ctrl->feedback_sl_harq.next[harq_id]) {
+      NR_UE_sl_harq_t *cur_harq = &sched_ctrl->sl_harq_processes[harq_id];
+      if (cur_harq->feedback_frame != frame || cur_harq->feedback_slot != slot)
+        continue;
       const sl_psfch_feedback_mode_t feedback_mode = get_psfch_feedback_mode(cur_harq->sched_pssch.second_stage_sci_format,
                                                                              cur_harq->sched_pssch.cast_type,
                                                                              cur_harq->sched_pssch.harq_feedback);
@@ -929,12 +891,13 @@ void configure_psfch_params_rx(int module_idP,
         continue;
       int pdu_index = rx_config->sl_rx_config_list[0].num_psfch_pdus;
       AssertFatal(pdu_index < max_psfch_pdus, "PSFCH RX needs more than the configured %d resources\n", max_psfch_pdus);
+      if (!rx_config->sl_rx_config_list[0].rx_psfch_pdu_list)
+        rx_config->sl_rx_config_list[0].rx_psfch_pdu_list = calloc(max_psfch_pdus, sizeof(sl_nr_tx_rx_config_psfch_pdu_t));
       psfch_params_t psfch_params = {0};
       /* Each pending HARQ retains the identity and frequency allocation of
        * its actual PSSCH transmission.  Multiple HARQs may share this PSFCH
        * occasion, so derive every resource independently. */
-      compute_params(module_idP,
-                     mac->sl_tx_res_pool,
+      compute_params(mac->SL_MAC_PARAMS->sl_TxPool[0],
                      &psfch_params,
                      cur_harq->sched_pssch.pssch_start_subchannel,
                      cur_harq->sched_pssch.pssch_num_subchannels,
@@ -944,10 +907,7 @@ void configure_psfch_params_rx(int module_idP,
                      UE->uid);
       sl_nr_tx_rx_config_psfch_pdu_t *psfch_pdu = &rx_config->sl_rx_config_list[0].rx_psfch_pdu_list[pdu_index];
       fill_psfch_params_rx(rx_config, psfch_pdu, &psfch_params, cur_harq, mac, psfch_period, slot, UE->uid);
-      free_psfch_params(&psfch_params, psfch_period);
     }
-    free(matched_harqs);
-    matched_harqs = NULL;
   }
 }
 
@@ -981,7 +941,7 @@ void fill_psfch_params_rx(sl_nr_rx_config_request_t *rx_config, sl_nr_tx_rx_conf
                                      ? psfch_time_gaps[*cfg->sl_MinTimeGapPSFCH_r16]
                                      : 2;
     int row = sl_psfch_pssch_slot_index(
-        &sl_tx_pool->phy_sl_bitmap, tx_map_sz, pssch_abs_rx, min_time_gap, (uint8_t)psfch_period);
+        sl_tx_pool, tx_map_sz, pssch_abs_rx, min_time_gap, (uint8_t)psfch_period);
     DevAssert(row >= 0);
     index = row;
   }
@@ -1092,6 +1052,9 @@ void nr_ue_process_mac_sl_pdu(int module_idP,
   if (!pduP) {
     return;
   }
+  NR_SL_UE_info_t *UE = find_UE(mac, rx_slsch_pdu->source_id);
+  if (!UE || (rx_slsch_pdu->cast_type == 2 && rx_slsch_pdu->dest_id != (uint16_t)mac->src_id))
+    return;
   uint8_t psfch_period = 0;
   // sl_PSFCH_Period_r16 is an enum index (0..3); map it to the actual slot period
   // {0,1,2,4} as everywhere else (raw index 3 maps to period 4).
@@ -1105,13 +1068,9 @@ void nr_ue_process_mac_sl_pdu(int module_idP,
       && rx_pool_psfch->choice.setup && rx_pool_psfch->choice.setup->sl_PSFCH_Period_r16)
     psfch_period = psfch_periods[*rx_pool_psfch->choice.setup->sl_PSFCH_Period_r16];
   if (psfch_period && rx_slsch_pdu->harq_feedback) {
-    configure_psfch_params_tx(module_idP, mac, rx_ind, pdu_id);
+    configure_psfch_params_tx(mac, rx_ind, pdu_id);
   }
 
-  NR_SL_UE_info_t *UE = find_UE(mac, rx_slsch_pdu->source_id);
-
-  if (UE == NULL)
-    return;
 
   if (pdu_type == SL_NR_RX_PDU_TYPE_SLSCH_PSFCH) {
     handle_nr_ue_sl_harq(module_idP, frame, slot, rx_slsch_pdu, rx_slsch_pdu->source_id);
@@ -1147,6 +1106,11 @@ void nr_ue_process_mac_sl_pdu(int module_idP,
     return;
   }
   NR_SLSCH_MAC_SUBHEADER_FIXED *sl_sch_subheader = (NR_SLSCH_MAC_SUBHEADER_FIXED *)pduP;
+  // TS 38.321 section 5.22.2.2.2: complete the unicast identity check before delivery.
+  if (rx_slsch_pdu->cast_type == 2
+      && (sl_sch_subheader->SRC != (((uint32_t)UE->uid >> 8) & 0xffff)
+          || sl_sch_subheader->DST != (((uint32_t)mac->src_id >> 16) & 0xff)))
+    return;
   if (!sl_rx_harq_should_deliver(mac, rx_slsch_pdu, sl_sch_subheader)) {
     LOG_D(NR_MAC, "%4d.%2d Suppressing duplicate SL-SCH delivery for HARQ PID %u\n", frame, slot, rx_slsch_pdu->harq_pid);
     return;

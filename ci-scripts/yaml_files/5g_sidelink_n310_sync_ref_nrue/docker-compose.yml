@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MIT
+
+services:
+  oai-sl-sync-ref:
+    image: ${REGISTRY-oaisoftwarealliance/}${NRUE_IMG:-oai-nr-ue}:${TAG:-develop}
+    container_name: oai-sl-sync-ref
+    network_mode: host
+    cap_drop:
+    - ALL
+    cap_add:
+    - NET_ADMIN
+    - NET_RAW
+    - SYS_NICE
+    - IPC_LOCK
+    devices:
+    - /dev/net/tun:/dev/net/tun
+    ulimits:
+      core: -1
+    environment:
+      USE_ADDITIONAL_OPTIONS: --sl-mode 2 --sync-ref 4 --ue-rxgain 65 --ue-txgain 10
+        --usrp-args type=n3xx,name=ni-n3xx-31641B9,addr=192.168.10.2 --rx_subdev B:1 --tx_subdev B:1
+        -A 90 --tune-offset 20000000 --log_config.global_log_options level,nocolor,time
+    volumes:
+    - ../../conf_files/sl_sync_ref.conf:/opt/oai-nr-ue/etc/nr-ue.conf:ro
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pgrep nr-uesoftmodem
+      start_period: 10s
+      interval: 5s
+      timeout: 5s
+      retries: 10

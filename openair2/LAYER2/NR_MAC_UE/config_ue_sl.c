@@ -6,6 +6,7 @@
 #include "openair2/LAYER2/NR_MAC_UE/nr_ue_sci.h"
 #include "NR_SidelinkPreconfigNR-r16.h"
 #include "mac_proto.h"
+#include "nr_sl_slot_bitmap.h"
 #include "common/config/config_paramdesc.h"
 #include "common/config/config_userapi.h"
 #include <executables/nr-uesoftmodem.h>
@@ -60,12 +61,14 @@ void nr_ue_sl_free_resource_pools(NR_UE_MAC_INST_t *mac)
     for (int i = 0; i < SL_NR_MAC_NUM_RX_RESOURCE_POOLS; i++) {
       if (sl_mac->sl_RxPool[i]) {
         free_and_zero(sl_mac->sl_RxPool[i]->phy_sl_bitmap.buf);
+        free_and_zero(sl_mac->sl_RxPool[i]->sl_slot_counts);
         free_and_zero(sl_mac->sl_RxPool[i]);
       }
     }
     for (int i = 0; i < SL_NR_MAC_NUM_TX_RESOURCE_POOLS; i++) {
       if (sl_mac->sl_TxPool[i]) {
         free_and_zero(sl_mac->sl_TxPool[i]->phy_sl_bitmap.buf);
+        free_and_zero(sl_mac->sl_TxPool[i]->sl_slot_counts);
         free_and_zero(sl_mac->sl_TxPool[i]);
       }
     }
@@ -116,7 +119,13 @@ void sl_set_tdd_config_nr_ue(fapi_nr_tdd_table_t *tdd_table,
   LOG_I(PHY,"UL slots:%d, symbols:%d, slots_per_period:%d\n",
                           nrofUplinkSlots, nrofUplinkSymbols, nb_slots_per_period);
 
-  tdd_table->max_tdd_periodicity_list = (fapi_nr_max_tdd_periodicity_t *) malloc(nb_slots_per_period * sizeof(fapi_nr_max_tdd_periodicity_t));
+  // TX burst selection also reads num_dl; unused symbol counts must remain zero.
+  tdd_table->max_tdd_periodicity_list = calloc_or_fail(nb_slots_per_period, sizeof(*tdd_table->max_tdd_periodicity_list));
+
+  for (int slot = 0; slot < pattern->nrofDownlinkSlots; slot++)
+    tdd_table->max_tdd_periodicity_list[slot].num_dl_ul_symbols_list.num_dl = NR_SYMBOLS_PER_SLOT;
+  if (pattern->nrofDownlinkSymbols > 0)
+    tdd_table->max_tdd_periodicity_list[pattern->nrofDownlinkSlots].num_dl_ul_symbols_list.num_dl = pattern->nrofDownlinkSymbols;
 
   // Fill UL slots.
   uint ul_slot_counter = 0;
@@ -325,10 +334,37 @@ static int sl_configure_physical_pool_bitmap(NR_UE_MAC_INST_t *mac,
     /* The first publication happens before sidelink scheduling starts. A size
      * change is likewise only expected during reconfiguration while stopped. */
     free_and_zero(physical_bitmap->buf);
+    free_and_zero(pool->sl_slot_counts);
     *physical_bitmap = new_bitmap;
   }
 
+  /* Configuration and MAC slot processing share if_mutex, so readers cannot
+   * observe cached pool-slot counts from before an in-place S-SSB bitmap refresh. */
+  if (!pool->sl_slot_counts)
+    pool->sl_slot_counts = malloc16((physical_bitmap->size + 1) * sizeof(*pool->sl_slot_counts));
+  nr_sl_build_slot_counts(physical_bitmap->buf, physical_bitmap->size, pool->sl_slot_counts);
+
   return map_size;
+}
+
+static void sl_configure_psfch_rbs(SL_ResourcePool_params_t *pool)
+{
+  pool->num_psfch_rbs = 0;
+  const NR_SL_ResourcePool_r16_t *rrc_pool = pool->respool;
+  if (!rrc_pool->sl_PSFCH_Config_r16
+      || rrc_pool->sl_PSFCH_Config_r16->present != NR_SetupRelease_SL_PSFCH_Config_r16_PR_setup)
+    return;
+
+  const BIT_STRING_t *rb_set = rrc_pool->sl_PSFCH_Config_r16->choice.setup->sl_PSFCH_RB_Set_r16;
+  if (!rb_set)
+    return;
+  const size_t num_bits = (rb_set->size << 3) - rb_set->bits_unused;
+  AssertFatal(num_bits <= MAX_BWP_SIZE, "PSFCH RB bitmap exceeds %d RBs\n", MAX_BWP_SIZE);
+  // ASN.1 bitmaps are MSB first; padding is not part of the configured RB set.
+  for (size_t rb = 0; rb < num_bits; rb++) {
+    if (get_bit_from_map(rb_set->buf, rb))
+      pool->psfch_rbs[pool->num_psfch_rbs++] = rb;
+  }
 }
 
 // RRC calls this API when RRC is configured with Sidelink PRE-configuration I.E
@@ -387,6 +423,7 @@ int nr_rrc_mac_config_req_sl_preconfig(module_id_t module_id,
             sl_mac->sl_RxPool[i] = malloc16_clear(sizeof(SL_ResourcePool_params_t));
           mac->sl_rx_res_pool = rxpool;
           sl_mac->sl_RxPool[i]->respool = rxpool;
+          sl_configure_psfch_rbs(sl_mac->sl_RxPool[i]);
           uint16_t sci_1a_len = 0, num_subch = 0;
           sci_1a_len = sl_determine_sci_1a_len(&num_subch,
                                                sl_mac->sl_RxPool[i]->respool,
@@ -414,6 +451,7 @@ int nr_rrc_mac_config_req_sl_preconfig(module_id_t module_id,
           if (sl_mac->sl_TxPool[i] == NULL)
             sl_mac->sl_TxPool[i] = malloc16_clear(sizeof(SL_ResourcePool_params_t));
           sl_mac->sl_TxPool[i]->respool = txpool;
+          sl_configure_psfch_rbs(sl_mac->sl_TxPool[i]);
           uint8_t tproc1_valaues[] = {3, 5, 9, 17};
           uint8_t mu = get_softmodem_params()->numerology;
           struct NR_SL_UE_SelectedConfigRP_r16 *sl_ue_selected_config = sl_mac->sl_TxPool[i]->respool->sl_UE_SelectedConfigRP_r16;

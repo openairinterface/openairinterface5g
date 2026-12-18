@@ -271,6 +271,7 @@ typedef struct {
     sl_nr_rx_config_pssch_sci_pdu_t rx_sci2_config_pdu;
     sl_nr_rx_config_pssch_pdu_t rx_pssch_config_pdu;
   };
+  // Ownership transfers to PHY on acceptance; the scheduled response clears this pointer and count.
   sl_nr_tx_rx_config_psfch_pdu_t *rx_psfch_pdu_list;
   uint16_t num_psfch_pdus;
 } sl_nr_rx_config_request_pdu_t;
