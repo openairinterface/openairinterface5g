@@ -513,6 +513,7 @@ if(ENABLE_TESTS)
 endif()
 if(E2_AGENT)
   target_compile_definitions(ngap PRIVATE E2_AGENT)
+  target_link_libraries(ngap PRIVATE e2_setup_msg_store)
 endif()
 
 #M2AP
@@ -609,6 +610,7 @@ target_link_libraries(f1ap PRIVATE ngap nr_rrc ds f1ap_lib)
 target_include_directories(f1ap PRIVATE ${F1AP_DIR} ${F1AP_DIR}/lib)
 if(E2_AGENT)
   target_compile_definitions(f1ap PRIVATE E2_AGENT)
+  target_link_libraries(f1ap PRIVATE e2_setup_msg_store)
 endif()
 
 # LPP

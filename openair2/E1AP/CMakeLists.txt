@@ -10,6 +10,7 @@ target_link_libraries(e1ap
 target_include_directories(e1ap PUBLIC ${CMAKE_CURRENT_DIR})
 if(E2_AGENT)
   target_compile_definitions(e1ap PRIVATE E2_AGENT)
+  target_link_libraries(e1ap PRIVATE e2_setup_msg_store)
 endif()
 
 if(ENABLE_TESTS)
