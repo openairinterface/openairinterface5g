@@ -176,6 +176,12 @@
   </testCase>
 
   <testCase>
+    <class>IdleSleep</class>
+    <desc>Sleep</desc>
+    <idle_sleep_time_in_sec>2</idle_sleep_time_in_sec>
+  </testCase>
+
+  <testCase>
     <class>Custom_Command</class>
     <desc>Add PDU Session via UE telnet</desc>
     <node>acamas</node>
@@ -183,10 +189,22 @@
   </testCase>
 
   <testCase>
+    <class>IdleSleep</class>
+    <desc>Sleep</desc>
+    <idle_sleep_time_in_sec>2</idle_sleep_time_in_sec>
+  </testCase>
+
+  <testCase>
     <class>Custom_Command</class>
     <desc>Trigger PDU Session Release via gNB telnet</desc>
     <node>acamas</node>
     <command>echo ci pdu_session_release 6 | ncat 192.168.71.140 9090</command>
+  </testCase>
+
+  <testCase>
+    <class>IdleSleep</class>
+    <desc>Sleep</desc>
+    <idle_sleep_time_in_sec>2</idle_sleep_time_in_sec>
   </testCase>
 
   <testCase>
