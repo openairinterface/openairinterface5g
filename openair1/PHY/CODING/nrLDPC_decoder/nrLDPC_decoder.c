@@ -16,6 +16,7 @@
 #include "nrLDPC_mPass.h"
 #include "nrLDPC_cnProc.h"
 #include "nrLDPC_bnProc.h"
+#include "nrLDPC_cnProc_rot.h"
 #include "openair1/PHY/CODING/coding_defs.h"
 #include "log.h"
 
@@ -101,8 +102,14 @@ static inline uint32_t nrLDPC_decoder_core(int8_t* p_llr,
    // int8_t* cnProcBuf=  cnProcBuf;
    // int8_t* cnProcBufRes= cnProcBufRes;
 
+#if NR_LDPC_ROT
+    // CN processing with the cyclic shifts folded in (nrLDPC_cnProc_rot.h): no CN-ordered buffers, no copies
+    nrLDPC_cnEdges_t edges;
+    nrLDPC_cnEdges_init(p_lut, BG, Z, &edges);
+#else
     int8_t cnProcBuf[NR_LDPC_SIZE_CN_PROC_BUF]    __attribute__ ((aligned(64)));
     int8_t cnProcBufRes[NR_LDPC_SIZE_CN_PROC_BUF] __attribute__ ((aligned(64)));
+#endif
     int8_t bnProcBuf[NR_LDPC_SIZE_BN_PROC_BUF]    __attribute__ ((aligned(64)));
     int8_t bnProcBufRes[NR_LDPC_SIZE_BN_PROC_BUF] __attribute__ ((aligned(64)));
     int8_t llrRes[NR_LDPC_MAX_NUM_LLR]            __attribute__ ((aligned(64)));
@@ -120,6 +127,7 @@ static inline uint32_t nrLDPC_decoder_core(int8_t* p_llr,
     nrLDPC_debug_writeBuffer2File(nrLDPC_buffers_LLR_PROC, llrProcBuf);
 #endif
 
+#if !NR_LDPC_ROT
     NR_LDPC_PROFILER_DETAIL(p_profiler, start_meas(&p_profiler->llr2CnProcBuf));
     if (BG == 1)
       nrLDPC_llr2CnProcBuf_BG1(p_lut, p_llr, cnProcBuf, Z);
@@ -131,6 +139,7 @@ static inline uint32_t nrLDPC_decoder_core(int8_t* p_llr,
     nrLDPC_debug_initBuffer2File(nrLDPC_buffers_CN_PROC);
     nrLDPC_debug_writeBuffer2File(nrLDPC_buffers_CN_PROC, cnProcBuf);
 #endif
+#endif
 
     uint32_t numIter = 0;
     int32_t pcRes = 1; // pcRes is 0 if the ldpc decoder is succesful
@@ -141,6 +150,11 @@ static inline uint32_t nrLDPC_decoder_core(int8_t* p_llr,
       }
       // CN processing
         NR_LDPC_PROFILER_DETAIL(p_profiler, start_meas(&p_profiler->cnProc))
+#if NR_LDPC_ROT
+        // the edges read rotated from the BN results (the input LLRs on the first iteration), written rotated into bnProcBuf
+        nrLDPC_cnProc_rot(&edges, numIter ? bnProcBufRes : p_llr, numIter ? edges.bnOff : edges.llrOff, p_llr, bnProcBuf, Z);
+        NR_LDPC_PROFILER_DETAIL(p_profiler, stop_meas(&p_profiler->cnProc))
+#else
         if (BG==1) {
            nrLDPC_cnProc_BG1_2pass(p_lut, cnProcBuf, cnProcBufRes, Z);
         } else {
@@ -157,6 +171,7 @@ static inline uint32_t nrLDPC_decoder_core(int8_t* p_llr,
         if (BG == 1) nrLDPC_cn2bnProcBuf_BG1(p_lut, cnProcBufRes, bnProcBuf, Z);
         else         nrLDPC_cn2bnProcBuf_BG2(p_lut, cnProcBufRes, bnProcBuf, Z);
         NR_LDPC_PROFILER_DETAIL(p_profiler, stop_meas(&p_profiler->cn2bnProcBuf))
+#endif
 
 #ifdef NR_LDPC_DEBUG_MODE
         nrLDPC_debug_writeBuffer2File(nrLDPC_buffers_BN_PROC, bnProcBuf);
@@ -179,6 +194,7 @@ static inline uint32_t nrLDPC_decoder_core(int8_t* p_llr,
         nrLDPC_debug_writeBuffer2File(nrLDPC_buffers_BN_PROC_RES, bnProcBufRes);
 #endif
 
+#if !NR_LDPC_ROT
         // BN results to CN processing buffer
         NR_LDPC_PROFILER_DETAIL(p_profiler, start_meas(&p_profiler->bn2cnProcBuf));
         if (BG == 1)
@@ -190,14 +206,19 @@ static inline uint32_t nrLDPC_decoder_core(int8_t* p_llr,
 #ifdef NR_LDPC_DEBUG_MODE
         nrLDPC_debug_writeBuffer2File(nrLDPC_buffers_CN_PROC, cnProcBuf);
 #endif
+#endif
 
    // Parity Check
         if (!p_decParams->check_crc) {
           NR_LDPC_PROFILER_DETAIL(p_profiler, start_meas(&p_profiler->cnProcPc));
+#if NR_LDPC_ROT
+          pcRes = nrLDPC_cnProcPc_rot(&edges, p_llr, bnProcBufRes, bnProcBuf, Z);
+#else
           if (BG == 1)
             pcRes = nrLDPC_cnProcPc_BG1(p_lut, cnProcBuf, cnProcBufRes, Z);
           else
             pcRes = nrLDPC_cnProcPc_BG2(p_lut, cnProcBuf, cnProcBufRes, Z);
+#endif
           NR_LDPC_PROFILER_DETAIL(p_profiler, stop_meas(&p_profiler->cnProcPc));
         } else {
           if (numIter > 0) {
