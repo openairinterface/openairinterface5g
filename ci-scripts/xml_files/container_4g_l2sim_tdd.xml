@@ -108,7 +108,7 @@
     <desc>Undeploy all OAI 4G stack</desc>
     <yaml_path>ci-scripts/yaml_files/4g_l2sim_fdd</yaml_path>
     <analysis>
-      <services>oai_enb=EndsWithBye oai_ue1</services>
+      <services>oai_enb oai_ue1</services>
     </analysis>
   </testCase>
 
