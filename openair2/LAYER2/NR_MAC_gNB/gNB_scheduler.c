@@ -114,17 +114,20 @@ static void copy_ul_tti_req(nfapi_nr_ul_tti_request_t *to, nfapi_nr_ul_tti_reque
     to->groups_list[i] = from->groups_list[i];
 }
 
+// Fill the FAPI groups for the PUSCH PDUs
 static void nr_fill_pusch_fapi_groups(nfapi_nr_ul_tti_request_t *UL_tti_req)
 {
-  // Single User MIMO
-  UL_tti_req->n_group = 0;
+  bool grouped[sizeofArray(UL_tti_req->pdus_list)] = {0};
+  for (int g = 0; g < UL_tti_req->n_group; g++)
+    for (int u = 0; u < UL_tti_req->groups_list[g].n_ue; u++)
+      grouped[UL_tti_req->groups_list[g].ue_list[u].pdu_idx] = true;
   for (int i = 0; i < UL_tti_req->n_pdus; i++) {
-    if (UL_tti_req->pdus_list[i].pdu_type != NFAPI_NR_UL_CONFIG_PUSCH_PDU_TYPE)
+    if (UL_tti_req->pdus_list[i].pdu_type != NFAPI_NR_UL_CONFIG_PUSCH_PDU_TYPE || grouped[i])
       continue;
-    nfapi_nr_ul_tti_request_number_of_groups_t *group = &UL_tti_req->groups_list[UL_tti_req->n_group];
-    group->n_ue = 0;
-    group->ue_list[group->n_ue++].pdu_idx = i;
-    UL_tti_req->n_group++;
+    // Allocate a new group if the PUSCH PDU is not already grouped
+    nfapi_nr_ul_tti_request_number_of_groups_t *group = &UL_tti_req->groups_list[UL_tti_req->n_group++];
+    group->n_ue = 1;
+    group->ue_list[0].pdu_idx = i;
   }
 }
 

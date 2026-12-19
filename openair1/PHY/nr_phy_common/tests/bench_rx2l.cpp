@@ -8,33 +8,7 @@
 
 extern "C" {
 #include "openair1/PHY/TOOLS/tools_defs.h"
-
-// Float reference L-best (float internally, int16 out). L = candidate count
-// (L>=full reproduces the exact max-log ML search); seed_lambda unused here.
-void nr_qam64_llr_2layer_lbest(c16_t *, c16_t *, c16_t *, c16_t *, int16_t *, c16_t *, uint32_t, int, float);
-void nr_qam256_llr_2layer_lbest(c16_t *, c16_t *, c16_t *, c16_t *, int16_t *, c16_t *, uint32_t, int, float);
-void nr_compute_ML_llr(c16_t *, c16_t *, c16_t *, c16_t *, int16_t *, int16_t *, c16_t *, c16_t *, uint32_t, uint8_t, int);
-uint8_t nr_compute_MMSE_llr(c16_t **,
-                            uint32_t,
-                            uint32_t,
-                            int,
-                            int,
-                            c16_t *,
-                            c16_t *,
-                            c16_t *,
-                            c16_t *,
-                            unsigned short,
-                            unsigned char,
-                            int,
-                            unsigned char,
-                            int,
-                            uint32_t,
-                            c16_t *,
-                            c16_t *,
-                            c16_t *,
-                            c16_t *,
-                            int16_t **,
-                            bool);
+#include "nr_compute_llr.h"
 }
 #include "common/utils/LOG/log.h"
 #include "openair1/PHY/TOOLS/phy_test_tools.hpp"
@@ -74,6 +48,7 @@ int main(int argc, char **argv)
         memcpy(w0.data(), s0.data(), B * sizeof(c16_t)); // MMSE equalizes in place
         memcpy(w1.data(), s1.data(), B * sizeof(c16_t));
         c16_t *comp[2] = {w0.data(), w1.data()};
+        const uint8_t mod_orders[2] = {(uint8_t)qm, (uint8_t)qm};
         auto a = std::chrono::steady_clock::now();
         if (mmse)
           nr_compute_MMSE_llr(comp,
@@ -81,12 +56,13 @@ int main(int argc, char **argv)
                               B,
                               4,
                               2,
-                              mag.data(),
-                              magb.data(),
-                              magc.data(),
-                              chF.data(),
+                              // the C++ declaration takes the C variable-length arrays as plain pointers
+                              (c16_t **)mag.data(),
+                              (c16_t **)magb.data(),
+                              (c16_t **)magc.data(),
+                              (c16_t ***)chF.data(),
                               nb_re / 12,
-                              qm,
+                              mod_orders,
                               12,
                               0,
                               nb_re,

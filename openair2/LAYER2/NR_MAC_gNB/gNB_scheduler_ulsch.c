@@ -9,6 +9,8 @@
 
 #include "LAYER2/NR_MAC_gNB/mac_proto.h"
 #include "LAYER2/NR_MAC_gNB/nr_srs_aoa.h"
+#include "gNB_scheduler_ulsch_mu_mimo_policies.h"
+#include "mu_grouping_utils.h"
 #include "executables/softmodem-common.h"
 #include "common/utils/nr/nr_common.h"
 #include "utils.h"
@@ -1196,7 +1198,7 @@ static uint32_t calc_power_complex(const int16_t *x, const int16_t *y, const uin
   return power_re+power_im;
 }
 
-static c16_t nr_h_times_w(c16_t h, char w)
+c16_t nr_h_times_w(c16_t h, char w)
 {
   c16_t output;
     switch (w) {
@@ -1496,29 +1498,28 @@ const char table_38211_6_3_1_5_5[22][4][2] = {
     {{'1', '1'}, {'o', 'o'}, {'j', 'o'}, {'1', 'n'}}  // tpmi 21
 };
 
-static void get_precoder_matrix_coef(char *w,
-                                     const uint8_t ul_ri,
-                                     const uint16_t num_ue_srs_ports,
-                                     const long transform_precoding,
-                                     const uint8_t tpmi,
-                                     const uint8_t uI,
-                                     int layer_idx)
+char get_precoder_matrix_coef(const uint8_t ul_ri,
+                              const uint16_t num_ue_srs_ports,
+                              const long transform_precoding,
+                              const uint8_t tpmi,
+                              const uint8_t uI,
+                              int layer_idx)
 {
   if (ul_ri == 0) {
     if (num_ue_srs_ports == 2) {
-      *w = table_38211_6_3_1_5_1[tpmi][uI][layer_idx];
+      return table_38211_6_3_1_5_1[tpmi][uI][layer_idx];
     } else {
       if (transform_precoding == NR_PUSCH_Config__transformPrecoder_enabled) {
-        *w = table_38211_6_3_1_5_2[tpmi][uI][layer_idx];
+        return table_38211_6_3_1_5_2[tpmi][uI][layer_idx];
       } else {
-        *w = table_38211_6_3_1_5_3[tpmi][uI][layer_idx];
+        return table_38211_6_3_1_5_3[tpmi][uI][layer_idx];
       }
     }
   } else if (ul_ri == 1) {
     if (num_ue_srs_ports == 2) {
-      *w = table_38211_6_3_1_5_4[tpmi][uI][layer_idx];
+      return table_38211_6_3_1_5_4[tpmi][uI][layer_idx];
     } else {
-      *w = table_38211_6_3_1_5_5[tpmi][uI][layer_idx];
+      return table_38211_6_3_1_5_5[tpmi][uI][layer_idx];
     }
   } else {
     AssertFatal(1 == 0, "Function get_precoder_matrix_coef() does not support %i layers yet!\n", ul_ri + 1);
@@ -1540,12 +1541,11 @@ static int nr_srs_tpmi_estimation(const NR_PUSCH_Config_t *pusch_Config,
 
   uint8_t tpmi_sel = 0;
   const uint8_t nrOfLayers = ul_ri + 1;
-  int16_t precoded_channel_matrix_re[num_prgs * num_gnb_antenna_elements];
-  int16_t precoded_channel_matrix_im[num_prgs * num_gnb_antenna_elements];
+  int16_t precoded_channel_matrix_re[num_prgs * num_gnb_antenna_elements * nrOfLayers];
+  int16_t precoded_channel_matrix_im[num_prgs * num_gnb_antenna_elements * nrOfLayers];
   c16_t *channel_matrix16 = (c16_t *)channel_matrix;
   uint32_t max_precoded_signal_power = 0;
   int additional_max_tpmi = -1;
-  char w;
 
   uint8_t max_tpmi = get_max_tpmi(pusch_Config, num_ue_srs_ports, &nrOfLayers, &additional_max_tpmi);
   uint8_t end_tpmi_loop = additional_max_tpmi > max_tpmi ? additional_max_tpmi : max_tpmi;
@@ -1561,38 +1561,38 @@ static int nr_srs_tpmi_estimation(const NR_PUSCH_Config_t *pusch_Config,
       tpmi = end_tpmi_loop;
     }
 
-    for (int pI = 0; pI < num_prgs; pI++) {
-      for (int gI = 0; gI < num_gnb_antenna_elements; gI++) {
-        uint16_t index_gI_pI = gI * num_prgs + pI;
-        precoded_channel_matrix_re[index_gI_pI] = 0;
-        precoded_channel_matrix_im[index_gI_pI] = 0;
-
-        for (int uI = 0; uI < num_ue_srs_ports; uI++) {
-          for (int layer_idx = 0; layer_idx < nrOfLayers; layer_idx++) {
-            uint16_t index = uI * num_gnb_antenna_elements * num_prgs + index_gI_pI;
-            get_precoder_matrix_coef(&w, ul_ri, num_ue_srs_ports, transform_precoding, tpmi, uI, layer_idx);
-            c16_t h_times_w = nr_h_times_w(channel_matrix16[index], w);
-
-            precoded_channel_matrix_re[index_gI_pI] += h_times_w.r;
-            precoded_channel_matrix_im[index_gI_pI] += h_times_w.i;
-
+    memset(precoded_channel_matrix_re, 0, sizeof(precoded_channel_matrix_re));
+    memset(precoded_channel_matrix_im, 0, sizeof(precoded_channel_matrix_im));
+    for (int l = 0; l < nrOfLayers; l++) {
+      for (int uI = 0; uI < num_ue_srs_ports; uI++) {
+        const char w = get_precoder_matrix_coef(ul_ri, num_ue_srs_ports, transform_precoding, tpmi, uI, l);
+        for (int gI = 0; gI < num_gnb_antenna_elements; gI++) {
+          const c16_t *h = channel_matrix16 + (uI * num_gnb_antenna_elements + gI) * num_prgs;
+          int16_t *out_re = precoded_channel_matrix_re + (l * num_gnb_antenna_elements + gI) * num_prgs;
+          int16_t *out_im = precoded_channel_matrix_im + (l * num_gnb_antenna_elements + gI) * num_prgs;
+          for (int pI = 0; pI < num_prgs; pI++) {
+            const c16_t h_times_w = nr_h_times_w(h[pI], w);
+            out_re[pI] += h_times_w.r;
+            out_im[pI] += h_times_w.i;
 #ifdef SRS_IND_DEBUG
-            LOG_I(NR_MAC, "(pI %i, gI %i,  uI %i, layer_idx %i) w = %c, channel_matrix --> real %i, imag %i\n",
-                  pI, gI, uI, layer_idx, w, channel_matrix16[index].r, channel_matrix16[index].i);
+            LOG_I(NR_MAC,
+                  "(pI %i, gI %i,  uI %i, layer %i) w = %c, channel_matrix --> real %i, imag %i\n",
+                  pI,
+                  gI,
+                  uI,
+                  l,
+                  w,
+                  h[pI].r,
+                  h[pI].i);
 #endif
           }
         }
-
-#ifdef SRS_IND_DEBUG
-        LOG_I(NR_MAC, "(pI %i, gI %i) precoded_channel_coef --> real %i, imag %i\n",
-              pI, gI, precoded_channel_matrix_re[index_gI_pI], precoded_channel_matrix_im[index_gI_pI]);
-#endif
       }
     }
 
     uint32_t precoded_signal_power = calc_power_complex(precoded_channel_matrix_re,
                                                         precoded_channel_matrix_im,
-                                                        num_prgs * num_gnb_antenna_elements);
+                                                        num_prgs * num_gnb_antenna_elements * nrOfLayers);
 
 #ifdef SRS_IND_DEBUG
     LOG_I(NR_MAC, "(tpmi %i) precoded_signal_power = %i\n", tpmi, precoded_signal_power);
@@ -1753,6 +1753,20 @@ void handle_nr_srs_measurements(gNB_MAC_INST *nrmac,
           beam_switching_procedure(nrmac, cell, UE, beam);
       }
 
+      if (!cell->radio_config.ul_mu_mimo.enabled)
+        break;
+
+      nr_srs_channel_update(&UE->srs_channel,
+                            (const c16_t *)nr_srs_channel_iq_matrix.channel_matrix,
+                            nr_srs_channel_iq_matrix.num_ue_srs_ports,
+                            nr_srs_channel_iq_matrix.num_gnb_antenna_elements,
+                            nr_srs_channel_iq_matrix.num_prgs,
+                            sched_ctrl->srs_feedback.ul_ri,
+                            current_BWP->transform_precoding,
+                            sched_ctrl->srs_feedback.tpmi,
+                            frame,
+                            slot);
+      nr_mu_update_pair_cache(nrmac, cell, UE);
       break;
     }
 
@@ -2160,6 +2174,20 @@ static int apply_ul_retransmission(gNB_MAC_INST *nrmac,
   return new_sched.rbSize;
 }
 
+/* Puts the PUSCH at pdu_idx of req in the FAPI group of a co-scheduled pair: the first PUSCH of the pair creates
+ * it. The other PUSCHs get a group of their own in nr_fill_pusch_fapi_groups(). */
+static void nr_fill_mu_mimo_pusch_fapi_group(nfapi_nr_ul_tti_request_t *req, const nr_ul_candidate_t *cand, int pdu_idx)
+{
+  nfapi_nr_ul_tti_request_number_of_groups_t *group = cand->fapi_group;
+  if (!group) {
+    AssertFatal(req->n_group < sizeofArray(req->groups_list), "too many PUSCH groups in UL_TTI.request\n");
+    group = &req->groups_list[req->n_group++];
+    group->n_ue = 0;
+    cand->mu_cosched_partner->fapi_group = group;
+  }
+  group->ue_list[group->n_ue++].pdu_idx = pdu_idx;
+}
+
 /* Apply a new-transmission allocation. Starts from cand->sched_pusch (mcs, rbStart,
  * rbSize, nrOfLayers already set by pipeline stages), fills remaining fields (R, Qm,
  * tb_size, dmrs_info, bwp_info), calls post_process_ulsch, marks VRB map.
@@ -2319,6 +2347,8 @@ static int nr_ul_schedule(gNB_MAC_INST *nrmac,
     params.n_rb_avail[b] = n_rb_sched[b];
   }
 
+  /* MU-MIMO is a per-cell option, the allocator in nrmac serves the other cells */
+  const nr_ul_rb_alloc_fn ul_rb_alloc = cell->radio_config.ul_mu_mimo.enabled ? nr_ul_pf_mu_mimo : nrmac->ul_rb_alloc;
   int i = 0;
   while (i < n_cand) {
     int beam = candidates[i].alloc_beam_idx;
@@ -2330,7 +2360,7 @@ static int nr_ul_schedule(gNB_MAC_INST *nrmac,
       continue;
     int count = i - start;
 
-    nrmac->ul_rb_alloc(&params, candidates + start, count);
+    ul_rb_alloc(&params, candidates + start, count);
   }
 
   /* Release beam reservations for candidates the policy rejected (failed
@@ -2388,6 +2418,9 @@ static int nr_ul_schedule(gNB_MAC_INST *nrmac,
                                             sched_slot);
     } else {
       uint16_t cand_slbitmap = SL_to_bitmap(cand->sched_pusch.tda_info.startSymbolIndex, cand->sched_pusch.tda_info.nrOfSymbols);
+      const int req_index = ul_buffer_index(sched_frame, sched_slot, slots_per_frame, cell->UL_tti_req_ahead_size);
+      nfapi_nr_ul_tti_request_t *ul_tti_req = &cell->UL_tti_req_ahead[req_index];
+      const int pusch_pdu_idx = ul_tti_req->n_pdus;
       rbSize_used = apply_ul_new_transmission(nrmac,
                                               cell,
                                               pp_pusch,
@@ -2400,6 +2433,8 @@ static int nr_ul_schedule(gNB_MAC_INST *nrmac,
                                               bi,
                                               sched_frame,
                                               sched_slot);
+      if (cand->mu_cosched_partner)
+        nr_fill_mu_mimo_pusch_fapi_group(ul_tti_req, cand, pusch_pdu_idx);
     }
 
 

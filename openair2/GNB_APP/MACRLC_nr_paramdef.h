@@ -60,6 +60,10 @@
 #define MACRLC_SPATIAL_STREAM_IDX            "spatial_stream_index"
 #define MACRLC_AOA_BEAM_SELECTION "aoa_beam_selection"
 #define MACRLC_AOA_BEAM_ANGLES "aoa_beam_angles"
+#define MACRLC_UL_MU_MIMO "ul_mu_mimo"
+#define MACRLC_UL_MU_MIMO_CORR_THRESHOLD "ul_mu_mimo_corr_threshold"
+#define MACRLC_UL_MU_MIMO_PF_BIAS "ul_mu_mimo_pf_bias"
+#define MACRLC_UL_MU_MIMO_SRS_MAX_AGE "ul_mu_mimo_srs_max_age_ms"
 
 #define HLP_MACRLC_UL_PRBBLACK "SNR threshold to decide whether a PRB will be blacklisted or not"
 #define HLP_MACRLC_DL_BLER_UP "Upper threshold of BLER to decrease DL MCS"
@@ -91,6 +95,10 @@
 #define HLP_MACRLC_AOA_BEAM_ANGLES                                                                        \
   "Optional pointing angle in degrees of each SSB beam, in ssb_beams order (e.g. [0,15,-15]). Must have " \
   "one entry for each transmitted SSB. Default: the beams tile [-90,90] in equal sectors."
+#define HLP_MACRLC_UL_MU_MIMO "Enable the uplink MU-MIMO scheduler policy instead of the default proportional-fair one"
+#define HLP_MACRLC_UL_MU_MIMO_CORR_THRESHOLD "UL MU-MIMO: maximum SRS channel cross-correlation (0..1) of two UEs to pair them"
+#define HLP_MACRLC_UL_MU_MIMO_PF_BIAS "UL MU-MIMO: factor (>= 1) on the proportional-fair weight of paired UEs"
+#define HLP_MACRLC_UL_MU_MIMO_SRS_MAX_AGE "UL MU-MIMO: maximum age in ms of an SRS channel estimate used for pairing"
 
 /*-------------------------------------------------------------------------------------------------------------------------------------------------------*/
 /*                                            MacRLC  configuration parameters                                                                           */
@@ -146,6 +154,13 @@
   {MACRLC_AOA_BEAM_SELECTION,          HLP_MACRLC_AOA_BEAM_SELECTION, PARAMFLAG_BOOL, .u8ptr=NULL, .defintval=0, TYPE_UINT8, 0}, \
   {MACRLC_AOA_BEAM_ANGLES,             HLP_MACRLC_AOA_BEAM_ANGLES, \
                                                                                0, .iptr=NULL,   .defintarrayval=0,          TYPE_INTARRAY,0}, \
+  {MACRLC_UL_MU_MIMO,                  HLP_MACRLC_UL_MU_MIMO,   PARAMFLAG_BOOL, .u8ptr=NULL,  .defintval=0,               TYPE_UINT8,   0}, \
+  {MACRLC_UL_MU_MIMO_CORR_THRESHOLD,   HLP_MACRLC_UL_MU_MIMO_CORR_THRESHOLD, \
+                                                                               0, .dblptr=NULL, .defdblval=0.7,             TYPE_DOUBLE,  0}, \
+  {MACRLC_UL_MU_MIMO_PF_BIAS,          HLP_MACRLC_UL_MU_MIMO_PF_BIAS, \
+                                                                               0, .dblptr=NULL, .defdblval=1.5,             TYPE_DOUBLE,  0}, \
+  {MACRLC_UL_MU_MIMO_SRS_MAX_AGE,      HLP_MACRLC_UL_MU_MIMO_SRS_MAX_AGE, \
+                                                                               0, .iptr=NULL,   .defintval=160,             TYPE_INT,     0}, \
 }
 // clang-format off
 
@@ -197,6 +212,10 @@
   { .s5 = { NULL } }, /* removed beam_weights */ \
   { .s5 = { NULL } }, /* aoa_beam_selection */ \
   { .s2 = { NULL } }, /* aoa_beam_angles */ \
+  { .s5 = { NULL } }, /* UL MU-MIMO enable */ \
+  { .s5 = { NULL } }, /* UL MU-MIMO correlation threshold */ \
+  { .s5 = { NULL } }, /* UL MU-MIMO PF bias */ \
+  { .s2 = { config_check_intrange, {1, 10240}} }, /* UL MU-MIMO SRS max age */ \
 }
 
 /*---------------------------------------------------------------------------------------------------------------------------------------------------------*/

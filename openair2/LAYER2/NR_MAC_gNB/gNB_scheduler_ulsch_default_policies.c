@@ -134,7 +134,7 @@ int nr_ul_tda_select_default(gNB_MAC_INST *mac,
 }
 
 /* A helper function to determine if a UE needs a default grant. */
-static bool needs_default_grant(const nr_ul_candidate_t *c)
+bool needs_default_grant(const nr_ul_candidate_t *c)
 {
   return c->sched_long_inactivity || (c->pending_bytes <= NR_UL_SMALL_BSR_BYTES && c->sr_cnt > 0);
 }
@@ -262,7 +262,7 @@ static int compare_ul_pf_rb_ptrs(const void *a, const void *b)
   return compare_ul_pf(ca, cb, ca->sched_pusch.mcs, cb->sched_pusch.mcs);
 }
 
-static void nr_ul_port_select_default(const nr_ul_sched_params_t *params, nr_ul_candidate_t *cand)
+void nr_ul_port_select_default(const nr_ul_sched_params_t *params, nr_ul_candidate_t *cand)
 {
   if (cand->is_retx) {
     const NR_sched_pusch_t *retInfo = &cand->UE->UE_sched_ctrl.ul_harq_processes[cand->retx_harq_pid].sched_pusch;
@@ -286,7 +286,7 @@ static void nr_ul_port_select_default(const nr_ul_sched_params_t *params, nr_ul_
 }
 
 /* number of RBs to send the pending data of an UL candidate, between min_rbSize and max_rbSize */
-static uint16_t ul_needed_rbs(const nr_ul_candidate_t *cand, int min_rbSize, int max_rbSize)
+uint16_t ul_needed_rbs(const nr_ul_candidate_t *cand, int min_rbSize, int max_rbSize)
 {
   const NR_pusch_dmrs_t *dmrs_info = &cand->sched_pusch.dmrs_info;
   const NR_UE_UL_BWP_t *current_BWP = &cand->UE->current_UL_BWP;

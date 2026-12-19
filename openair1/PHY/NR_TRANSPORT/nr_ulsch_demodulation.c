@@ -167,7 +167,8 @@ static void inner_rx(PHY_VARS_gNB *gNB,
                      uint16_t ptrs_symb_pos,
                      c16_t cpe,
                      c16_t *rxFext_slot,
-                     c16_t *chFext_slot)
+                     c16_t *chFext_slot,
+                     const uint8_t mod_orders[rel15_ul->nrOfLayers])
 {
   int nb_layer = rel15_ul->nrOfLayers;
   int nb_rx_ant = rel15_ul->param_v4.numSpatialStreamIndices;
@@ -234,7 +235,7 @@ static void inner_rx(PHY_VARS_gNB *gNB,
                           rxdataF_comp,
                           (nb_layer > 1) ? rho : NULL,
                           cpe,
-                          rel15_ul->qam_mod_order,
+                          mod_orders,
                           symbol,
                           output_shift);
 
@@ -251,7 +252,8 @@ static void inner_rx(PHY_VARS_gNB *gNB,
   }
   /* PTRS processing and start_meas(ulsch_llr) now happen earlier, per upstream's ptrs refactor */
   if (nb_layer == 2) {
-    if (gNB->pusch_mimo_rx != NR_PUSCH_RX_MMSE) {
+    // the ML receivers take one modulation order: MU-MIMO UEs with different ones are received with MMSE
+    if (gNB->pusch_mimo_rx != NR_PUSCH_RX_MMSE && mod_orders[0] == mod_orders[1]) {
       nr_compute_ML_llr(&rxdataF_comp[0][symbol * buffer_length],
                         &rxdataF_comp[1][symbol * buffer_length],
                         rxF_ch_maga[0],
@@ -261,7 +263,7 @@ static void inner_rx(PHY_VARS_gNB *gNB,
                         rho[0][1],
                         rho[1][0],
                         nb_re_pusch,
-                        rel15_ul->qam_mod_order,
+                        mod_orders[0],
                         gNB->pusch_mimo_rx == NR_PUSCH_RX_LBEST);
     } else {
       // Fused Gram-fed 2-layer MMSE + scalar LLR (L=1). Replaces {nr_mmse_2layers + scalar loop}.
@@ -275,7 +277,7 @@ static void inner_rx(PHY_VARS_gNB *gNB,
                           rxF_ch_magc,
                           chFext,
                           rel15_ul->rb_size,
-                          rel15_ul->qam_mod_order,
+                          mod_orders,
                           log2_maxh,
                           symbol,
                           nb_re_pusch,
@@ -297,7 +299,7 @@ static void inner_rx(PHY_VARS_gNB *gNB,
                      llr[aatx],
                      nb_re_pusch,
                      symbol,
-                     rel15_ul->qam_mod_order);
+                     mod_orders[aatx]);
 }
 
 typedef struct {
@@ -505,7 +507,7 @@ typedef struct puschSymbolProc_s {
   c16_t **ul_ch_estimates;
   c16_t **rxdataF_comp;
   const int16_t *ul_valid_re_per_slot;
-  const int *llr_offset;
+  const int (*llr_offset)[NR_SYMBOLS_PER_SLOT]; // per UE of the group
   int16_t log2_maxh;
   nr_uci_mapping_t *map_uci;
   int slot;
@@ -565,7 +567,7 @@ static void symbol_unscrambling_demux(puschSymbolProc_t *rdata, int ue_idx, int 
   const rate_match_info_uci_t *uci_info = &ue_pusch_vars->uci_info;
   uint32_t bits_per_re = rel15_ul->nrOfLayers * rel15_ul->qam_mod_order;
   // scrambling sequence of this symbol, +1 or -1 per LLR
-  const int first_bit = rdata->llr_offset[s] * rel15_ul->nrOfLayers;
+  const int first_bit = rdata->llr_offset[ue_idx][s] * rel15_ul->nrOfLayers;
   const int first_word = first_bit / 32;
   const int nb_words = (first_bit + ul_valid_re_per_slot[s] * bits_per_re + 31) / 32 - first_word;
   int16_t s_seq_words[nb_words * 32] __attribute__((aligned(32)));
@@ -671,8 +673,19 @@ static void nr_pusch_symbol_processing(void *arg)
     if (nb_re_pusch == 0)
       continue;
     int soffset = (slot % RU_RX_SLOT_DEPTH) * frame_parms->symbols_per_slot * frame_parms->ofdm_symbol_size;
-    int buffer_length = ceil_mod(nb_re_pusch * NR_NB_SC_PER_RB, 16);
-    int16_t llrs[rel15_ul->nrOfLayers][ceil_mod(buffer_length * rel15_ul->qam_mod_order, 64)] __attribute__((aligned(32)));
+    int buffer_length = ceil_mod(nb_re_pusch, 16);
+
+    uint8_t mod_orders[NR_MAX_NB_LAYERS];
+    uint8_t max_qam_order = 0;
+    int l_idx = 0;
+    for (int u = 0; u < rdata->group_size; u++) {
+      for (int l = 0; l < rdata->rel15_ul_group[u]->nrOfLayers; l++) {
+        mod_orders[l_idx] = rdata->rel15_ul_group[u]->qam_mod_order;
+        max_qam_order = max(max_qam_order, mod_orders[l_idx]);
+        l_idx++;
+      }
+    }
+    int16_t llrs[rel15_ul->nrOfLayers][ceil_mod(buffer_length * max_qam_order, 64)] __attribute__((aligned(32)));
     int16_t *llrss[rel15_ul->nrOfLayers];
     for (int l = 0; l < rel15_ul->nrOfLayers; l++)
       llrss[l] = llrs[l];
@@ -694,20 +707,25 @@ static void nr_pusch_symbol_processing(void *arg)
              rdata->ptrs_symb_pos,
              rdata->ptrs_cpe[symbol],
              rdata->rxFext_slot_mem,
-             rdata->pusch_ch_est_dmrs_interpl_slot_mem);
+             rdata->pusch_ch_est_dmrs_interpl_slot_mem,
+             mod_orders);
 
     for (int u = 0; u < rdata->group_size; u++) {
       // layer de-mapping
       const int ue_layers = rdata->rel15_ul_group[u]->nrOfLayers;
-      int size = ue_layers * buffer_length;
+      const int qam = rdata->rel15_ul_group[u]->qam_mod_order;
+      const int size = ue_layers * buffer_length * qam;
       int16_t *llr_ptr;
       int16_t llr_buf[size];  // only needed for multi-layer
       const int layer_off = rdata->layer_offsets[u];
+
+      // demapping: bring elements into order such that unscrambling is a linear operation
+      // e.g., from "RE0-l0, RE1-l0, ..., REn-l0, RE0-l1, ..." to "RE0-l0, Re0-l1, RE1-l0, ..."
+      // Each REn-ln = q LLRs (q = QAM order {2,4,6,8}, one LLR/bit).
       if (ue_layers == 1) {
         llr_ptr = llrss[layer_off];  // zero-copy
       } else {
         llr_ptr = llr_buf;
-        const int qam = rdata->rel15_ul_group[u]->qam_mod_order;
         nr_layer_demapping(ue_layers, qam, nb_re_pusch, &llrss[layer_off], llr_ptr);
       }
       symbol_unscrambling_demux(rdata, u, symbol, size, llr_ptr);
@@ -926,18 +944,25 @@ int nr_rx_pusch_group_tp(PHY_VARS_gNB *gNB,
     rxdataF_comp[i] = comp_mem[i];
   // REs left per symbol after DMRS/PTRS extraction
   int16_t ul_valid_re_per_slot[NR_SYMBOLS_PER_SLOT] = {0};
-  // offset of the LLRs of each symbol
-  int llr_offset[NR_SYMBOLS_PER_SLOT] = {0};
+  // offset of the LLRs of each symbol, per UE: the UEs of a group can have different modulation orders
+  int llr_offset[NR_MAX_NB_LAYERS][NR_SYMBOLS_PER_SLOT] = {0};
+  uint8_t group_max_qam = 0;
+  bool group_mixed_qam = false;
+  for (int u = 0; u < group_size; u++) {
+    if (rel15_ul_group[u]->qam_mod_order > group_max_qam)
+      group_max_qam = rel15_ul_group[u]->qam_mod_order;
+    group_mixed_qam |= rel15_ul_group[u]->qam_mod_order != rel15_ul_ref->qam_mod_order;
+  }
 
   LOG_D(PHY,
-        "%4u.%u MU-MIMO joint RX: %d UEs, %d total layers, rb_start=%u rb_size=%u qam=%u\n",
+        "%4u.%u MU-MIMO joint RX: %d UEs, %d total layers, rb_start=%u rb_size=%u max qam=%u\n",
         frame,
         slot,
         group_size,
         total_layers,
         rel15_ul_ref->rb_start,
         rel15_ul_ref->rb_size,
-        rel15_ul_ref->qam_mod_order);
+        group_max_qam);
 
   //----------------------------------------------------------
   //------------------- Channel estimation -------------------
@@ -1163,10 +1188,10 @@ int nr_rx_pusch_group_tp(PHY_VARS_gNB *gNB,
 
   int16_t log2_maxh;
   // 2-layer: the receivers' metrics are quadratic in rxdataF_comp/ch_mag/rho, so the input level is
-  // capped (nr_2layer_log2_maxh) instead of tracking the channel amplitude without bound.
-  if (total_layers == 2 && gNB->pusch_mimo_rx == NR_PUSCH_RX_MMSE)
-    log2_maxh =
-        nr_2layer_log2_maxh(avgs, rel15_ul_ref->qam_mod_order, true) + nr_mmse_llr_maxh_off(rel15_ul_ref->qam_mod_order) + log2_approx(num_sp_streams >> 1);
+  // capped (nr_2layer_log2_maxh) instead of tracking the channel amplitude without bound. MU-MIMO UEs
+  // with different modulation orders are received with MMSE (inner_rx).
+  if (total_layers == 2 && (gNB->pusch_mimo_rx == NR_PUSCH_RX_MMSE || group_mixed_qam))
+    log2_maxh = nr_2layer_log2_maxh(avgs, group_max_qam, true) + nr_mmse_llr_maxh_off(group_max_qam) + log2_approx(num_sp_streams >> 1);
   else if (total_layers == 2)
     // 2-layer ML / L-best: mod-order-dependent LLR-hotness offset (a uniform -2 tuned for 256QAM
     // over-heats the lower orders and loses the ML gain) plus the antenna-gain term. Same table as the UE.
@@ -1215,14 +1240,16 @@ int nr_rx_pusch_group_tp(PHY_VARS_gNB *gNB,
     int res_per_task = 0;
     for (int s = 0; s < numSymbols && s + symbol < end_symbol; s++) {
       int curr_sym = symbol + s;
-      if (curr_sym == rel15_ul_ref->start_symbol_index) {
-        llr_offset[curr_sym] = 0;
-      } else {
-        int prev_sym = curr_sym - 1;
-        int prev_offset = llr_offset[prev_sym];
-        int prev_re = ul_valid_re_per_slot[prev_sym];
-        int mod_order = rel15_ul_ref->qam_mod_order;
-        llr_offset[curr_sym] = prev_offset + (prev_re * mod_order);
+      for (int u = 0; u < group_size; u++) {
+        const nfapi_nr_pusch_pdu_t *ue_pdu = rel15_ul_group[u];
+        if (curr_sym == ue_pdu->start_symbol_index) {
+          llr_offset[u][curr_sym] = 0;
+        } else {
+          int prev_sym = curr_sym - 1;
+          int prev_offset = llr_offset[u][prev_sym];
+          int prev_re = ul_valid_re_per_slot[prev_sym];
+          llr_offset[u][curr_sym] = prev_offset + (prev_re * ue_pdu->qam_mod_order);
+        }
       }
       res_per_task += ul_valid_re_per_slot[curr_sym];
     }
@@ -1311,15 +1338,33 @@ int nr_rx_pusch_group_tp(PHY_VARS_gNB *gNB,
       rel15_ul_ref->rb_size * NR_NB_SC_PER_RB * rel15_ul_ref->nr_of_symbols * num_sp_streams * total_layers * 4);
 #endif
 
+  // Compute per UE channel level and group channel level
+  // This is used for computing ulsch power per UE in a group
+  uint64_t ue_ch_level[group_size][num_sp_streams];
+  uint64_t group_ch_level[num_sp_streams];
+  memset(group_ch_level, 0, sizeof(group_ch_level));
+  for (int u = 0; u < group_size; u++) {
+    for (int aarx = 0; aarx < num_sp_streams; aarx++) {
+      uint64_t ch_level = 0;
+      for (int nl = 0; nl < rel15_ul_group[u]->nrOfLayers; nl++)
+        ch_level += avg[layer_offset[u] + nl][aarx];
+      ue_ch_level[u][aarx] = ch_level;
+      group_ch_level[aarx] += ch_level;
+    }
+  }
+
   for (int u = 0; u < group_size; u++) {
     NR_gNB_PUSCH *pv = pusch_vars_group[u];
     // Copy unavailable resources per UE
     *ret_unav_res_group[u] = unav_res;
-    // Copy power measurements per UE
+    // joint_pv->ulsch_power[aarx] is the total received power of the group per antenna
+    // Split power measurements per UE
     pv->ulsch_power_tot = 0;
     pv->ulsch_noise_power_tot = 0;
     for (int aarx = 0; aarx < num_sp_streams; aarx++) {
-      pv->ulsch_power[aarx] = joint_pv->ulsch_power[aarx];
+      pv->ulsch_power[aarx] = group_ch_level[aarx] > 0
+                                  ? (uint32_t)((uint64_t)joint_pv->ulsch_power[aarx] * ue_ch_level[u][aarx] / group_ch_level[aarx])
+                                  : joint_pv->ulsch_power[aarx] / group_size;
       pv->ulsch_noise_power[aarx] = joint_pv->ulsch_noise_power[aarx];
       pv->ulsch_power_tot += pv->ulsch_power[aarx];
       pv->ulsch_noise_power_tot += pv->ulsch_noise_power[aarx];

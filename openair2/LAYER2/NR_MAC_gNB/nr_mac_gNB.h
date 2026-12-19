@@ -227,6 +227,18 @@ typedef struct {
 /// Independent of MAX_NUM_SPATIAL_STREAMS (the NFAPI per-PDU wire limit).
 #define NR_MAC_MAX_RU_ANTENNA_PORTS 64
 
+/// UL MU-MIMO scheduler options
+typedef struct {
+  /// enable the UL MU-MIMO scheduler policy
+  bool enabled;
+  /// maximum SRS channel cross-correlation of a UE pair
+  float corr_threshold;
+  /// proportional-fair weight factor of paired UEs
+  float pf_bias;
+  /// maximum age of an SRS channel estimate used for pairing
+  int srs_max_age_ms;
+} nr_ul_mu_mimo_config_t;
+
 typedef struct nr_mac_config_s {
   nr_pdsch_AntennaPorts_t pdsch_AntennaPorts;
   int pusch_AntennaPorts;
@@ -267,6 +279,7 @@ typedef struct nr_mac_config_s {
   /// with MAX_NUM_SPATIAL_STREAMS, which bounds the per-PDU NFAPI wire field.
   uint16_t spatial_stream_index[NR_MAC_MAX_RU_ANTENNA_PORTS];
   nr_aoa_config_t aoa;
+  nr_ul_mu_mimo_config_t ul_mu_mimo;
 } nr_mac_config_t;
 
 typedef struct NR_preamble_ue {
@@ -689,6 +702,15 @@ typedef struct nr_power_control {
   bool inited; /// averages seeded by first measurement
 } nr_power_control_t;
 
+#define NR_MU_MIMO_MAX_TRACKED_PARTNERS 8
+
+typedef struct {
+  rnti_t partner_rnti;
+  /// to find the partner among the scheduling candidates without a lookup by RNTI
+  uid_t partner_uid;
+  float rho;
+} nr_mu_orthogonal_partner_t;
+
 typedef struct {
   long *aperiodic_slotOffset;
   long aperiodic_ResourceTrigger;
@@ -712,6 +734,32 @@ typedef struct {
   int candidate_beam_index; // beam currently being considered for switching (-1 = none)
   int consecutive_count; // how many consecutive reports have selected candidate_beam_index
 } beam_hysteresis_t;
+
+enum { NR_DL = 0, NR_UL = 1 };
+
+/// SRS channel of a UE in one direction
+typedef struct {
+  /// 0 if there is no channel
+  uint8_t rank;
+  /// [rank][ng][nprg], normalized per PRG and layer, 0 where there is no channel; kept for the next report
+  cf_t *h;
+  /// allocated entries of h
+  uint32_t size;
+} nr_srs_dir_channel_t;
+
+/// SRS channel estimate of a UE for DL and UL MU-MIMO
+typedef struct {
+  frame_t frame;
+  slot_t slot;
+  /// gNB antennas
+  uint16_t ng;
+  /// UE SRS ports
+  uint16_t nu;
+  /// PRGs
+  uint16_t nprg;
+  /// [NR_DL]: H, [NR_UL]: H * W
+  nr_srs_dir_channel_t dir[2];
+} nr_srs_channel_t;
 
 /*! \brief scheduling control information set through an API */
 typedef struct {
@@ -801,6 +849,9 @@ typedef struct {
   /// sri, ul_ri and tpmi based on SRS
   nr_srs_feedback_t srs_feedback;
 
+  /// orthogonal UL MU-MIMO partners of the UE
+  seq_arr_t mu_orthogonal_partners;
+
   /// per-LC configuration
   seq_arr_t lc_config;
 
@@ -825,6 +876,7 @@ typedef struct NR_mac_stats {
   char srs_stats[50]; // Statistics may differ depending on SRS usage
   int deltaMCS;
   int NPRB;
+  uint32_t mu_coscheduled; // number of UL MU-MIMO co-scheduling events of the UE
 } NR_mac_stats_t;
 
 typedef struct NR_bler_options {
@@ -922,6 +974,8 @@ typedef struct NR_UE_info {
   NR_BWP_Id_t local_bwp_id;
   context_modification_info_t cm_info;
   struct nr_cell_sched_s *pcell; ///< primary serving cell for this UE; used to filter candidates per cell
+  /// SRS channel estimate for DL and UL MU-MIMO
+  nr_srs_channel_t srs_channel;
   /* if nrdc_mode is true then the DU is an SCG DU */
   bool nrdc_mode;
 } NR_UE_info_t;
@@ -1146,6 +1200,13 @@ struct nr_ul_candidate {
   int priority; ///< LC priority from first DRB (0 if none)
   nssai_t nssai; ///< slice/service type/differentiator from first DRB
   int beam_index;
+  /// UL MU-MIMO partner planned by the pairing, NULL if none
+  nr_ul_candidate_t *mu_planned_partner;
+  /// UL MU-MIMO partner co-scheduled on the same RBs, NULL if none
+  nr_ul_candidate_t *mu_cosched_partner;
+  /// FAPI group of the PUSCHs of a co-scheduled pair, once the first of the two is in UL_TTI.request
+  nfapi_nr_ul_tti_request_number_of_groups_t *fapi_group;
+  float mu_pf_bias;
 
   /* ── Power control (set by collect, read-only after) ─────────────────────── */
   int ph; ///< power headroom
@@ -1392,6 +1453,7 @@ typedef struct nr_cell_sched_s {
   bool first_MIB;
   NR_sched_pdsch_t sib1_pdsch[MAX_NUM_OF_SSB];
   periodic_ue_sched_t periodic_srs_config;
+  int ul_mu_mimo_srs_max_age_slots;
 
   /// Dedicated UL TDA list, built from frame_structure at config time
   seq_arr_t ul_tda;

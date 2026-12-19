@@ -13,6 +13,7 @@
 #include "nr_mac_gNB.h"
 #include "mac_proto.h"
 #include "nr_srs_aoa.h"
+#include "mu_grouping_utils.h"
 #include "common/utils/bits.h"
 #include "common/utils/LOG/log.h"
 #include "UTIL/OPT/opt.h"
@@ -2318,6 +2319,7 @@ void delete_nr_ue_data(void *p)
   reset_periodic_info(UE, &UE->pcell->periodic_srs_config, UE->sched_srs.periodic_sched.periodic_offset);
   NR_UE_sched_ctrl_t *sched_ctrl = &UE->UE_sched_ctrl;
   seq_arr_free(&sched_ctrl->lc_config, NULL);
+  seq_arr_free(&sched_ctrl->mu_orthogonal_partners, NULL);
   id_list_free(&sched_ctrl->available_dl_harq);
   id_list_free(&sched_ctrl->feedback_dl_harq);
   id_list_free(&sched_ctrl->retrans_dl_harq);
@@ -2327,6 +2329,7 @@ void delete_nr_ue_data(void *p)
   for (int i = 0; i < NR_MAX_HARQ_PROCESSES; ++i)
     free_transportBlock_buffer(&sched_ctrl->harq_processes[i].transportBlock);
   free_sched_pucch_list(sched_ctrl);
+  nr_srs_channel_free(&UE->srs_channel);
   free_and_zero(UE->ra);
   free(UE);
 }
@@ -2917,6 +2920,7 @@ NR_UE_info_t *get_new_nr_ue_inst(uid_allocator_t *uia, rnti_t rnti, NR_CellGroup
 
   // initialize LCID structure
   seq_arr_init(&sched_ctrl->lc_config, sizeof(nr_lc_config_t));
+  seq_arr_init(&sched_ctrl->mu_orthogonal_partners, sizeof(nr_mu_orthogonal_partner_t));
 
   // Register gNB-side RLF handler for UE context release on persistent link failure
   nr_rlc_set_rlf_handler(UE->rnti, gnb_rlf_handler);
@@ -2949,6 +2953,7 @@ NR_UE_info_t *remove_connected_nr_ue(NR_UEs_t *UEs, rnti_t rnti)
   seq_arr_erase(&UEs->connected_ues_list, el.it);
   DevAssert(rc == HASH_TABLE_OK);
   DevAssert(data != NULL);
+  nr_mu_invalidate_pair_cache(UEs, rnti);
   return data;
 }
 

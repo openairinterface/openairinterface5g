@@ -194,6 +194,8 @@ size_t dump_mac_stats(gNB_MAC_INST *gNB, const nr_cell_sched_t *cell, char *outp
     output = st_append(output, end, "%"PRIu64, stats->ul.rounds[0]);
     for (int i = 1; i < cell->ul_bler.harq_round_max; i++)
       output = st_append(output, end, "/%"PRIu64, stats->ul.rounds[i]);
+    if (cell->radio_config.ul_mu_mimo.enabled)
+      output = st_append(output, end, ", cosched %u", UE->mac_stats.mu_coscheduled);
 
     float snr = nr_mac_get_snr(&sched_ctrl->pusch_pc);
     float rssi = nr_mac_get_rssi(&sched_ctrl->pusch_pc);
