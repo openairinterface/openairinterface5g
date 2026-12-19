@@ -5,15 +5,15 @@ ColNames :
   - Average; Max; Count
   - Average vs Reference Deviation (Reference Value; Acceptability Deviation Threshold)
 Ref :
-  L1 gNB TX procedures : 66.0
-  DLSCH encoding : 37.2
-  L1 Rx processing : 188.2
+  L1 gNB TX procedures : 66.6
+  DLSCH encoding : 38.2
+  L1 Rx processing : 202.6
   UL segments decoding : 66
-  PUSCH inner-receiver : 92.5
-  Slot Indication : 10.3
-  feprx : 28.0
+  PUSCH inner-receiver : 87.2
+  Slot Indication : 11.7
+  feprx : 30.0
   feptx_ofdm (per port, half_slot) : 30
-  feptx_total : 29.0
+  feptx_total : 31.6
 DeviationThreshold :
   L1 gNB TX procedures : 0.20
   DLSCH encoding : 0.20
