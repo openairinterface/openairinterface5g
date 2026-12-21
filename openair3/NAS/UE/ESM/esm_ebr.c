@@ -248,7 +248,7 @@ int esm_ebr_release(esm_ebr_data_t *esm_ebr_data,
 
   /* Release EPS bearer context data */
   free(ebr_ctx);
-  ebr_ctx = NULL;
+  esm_ebr_data->context[ebi - ESM_EBI_MIN] = NULL;
 
   LOG_TRACE(INFO, "ESM-FSM   - EPS bearer context %d released", ebi);
   LOG_FUNC_RETURN (RETURNok);
