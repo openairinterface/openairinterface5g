@@ -111,6 +111,9 @@ static size_t dump_L1_UE_meas_stats(PHY_VARS_NR_UE *ue, char *output, size_t max
                              NULL,
                              output,
                              end - output);
+    if (cpu_meas_enabled > 0) {
+      reset_meas(&ue->phy_cpu_stats.cpu_time_stats[i]);
+    }
   }
   return output - begin;
 }
@@ -127,7 +130,11 @@ void *nrL1_UE_stats_thread(void *param)
   AssertFatal(fd != NULL, "Cannot open %s\n", filename);
 
   while (!oai_exit) {
-    sleep(1);
+    if (cpu_meas_enabled > 0) {
+      sleep(cpu_meas_enabled);
+    } else {
+      sleep(1);
+    }
     const int len = dump_L1_UE_meas_stats(ue, output, max_len);
     AssertFatal(len < max_len, "exceeded length\n");
     fwrite(output, len + 1, 1, fd); // + 1 for terminating NULL byte
