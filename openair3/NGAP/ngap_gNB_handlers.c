@@ -1250,13 +1250,17 @@ static int ngap_gNB_handle_dl_ran_status_transfer(sctp_assoc_t assoc_id, uint16_
                              true);
   NGAP_RANStatusTransfer_TransparentContainer_t *tcont = &ie->value.choice.RANStatusTransfer_TransparentContainer;
 
+  int nb = tcont->dRBsSubjectToStatusTransferList.list.count;
+  if (nb > MAX_DRBS_PER_UE) {
+    NGAP_ERROR("dRBsSubjectToStatusTransferList count %d exceeds MAX_DRBS_PER_UE (%d)\n", nb, MAX_DRBS_PER_UE);
+    return -1;
+  }
+
   MessageDef *message_p = itti_alloc_new_message(TASK_NGAP, 0, NGAP_DL_RAN_STATUS_TRANSFER);
   ngap_ran_status_transfer_t *msg = &NGAP_DL_RAN_STATUS_TRANSFER(message_p);
 
   msg->amf_ue_ngap_id = amf_ue_ngap_id;
   msg->gnb_ue_ngap_id = gnb_ue_ngap_id;
-
-  int nb = tcont->dRBsSubjectToStatusTransferList.list.count;
   for (int i = 0; i < nb; ++i) {
     NGAP_DRBsSubjectToStatusTransferItem_t *item = tcont->dRBsSubjectToStatusTransferList.list.array[i];
     ngap_drb_status_t *s = &msg->ran_status.drb_status_list[i];
