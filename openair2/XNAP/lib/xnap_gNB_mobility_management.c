@@ -1126,6 +1126,11 @@ bool decode_xnap_sn_status_transfer(xnap_sn_status_transfer_t *out, const XNAP_X
         _EQ_CHECK_INT(ie->value.present, XNAP_SNStatusTransfer_IEs__value_PR_DRBsSubjectToStatusTransfer_List);
 
         XNAP_DRBsSubjectToStatusTransfer_List_t *drb_list = &ie->value.choice.DRBsSubjectToStatusTransfer_List;
+        AssertError(drb_list->list.count <= MAX_DRBS_PER_UE,
+                    return false,
+                    "DRBsSubjectToStatusTransfer_List count %d exceeds MAX_DRBS_PER_UE (%d)\n",
+                    drb_list->list.count,
+                    MAX_DRBS_PER_UE);
         out->ran_status.nb_drb = drb_list->list.count;
 
         for (int j = 0; j < out->ran_status.nb_drb; j++) {
