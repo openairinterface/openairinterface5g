@@ -21,7 +21,7 @@
 static void nr_pdcch_scrambling(uint32_t *in, uint32_t size, uint32_t Nid, uint32_t scrambling_RNTI, uint32_t *out)
 {
   int roundedSz = ((size + 31) / 32);
-  uint32_t *seq = gold_cache((scrambling_RNTI << 16) + Nid, roundedSz);
+  uint32_t *seq = gold_cache(((scrambling_RNTI << 16) + Nid) % (1U << 31), roundedSz);
   LOG_D(NR_PHY_DCI, "PDCCH scrambling_RNTI %x \n", scrambling_RNTI);
   for (int i = 0; i < roundedSz; i++)
     out[i] = in[i] ^ seq[i];
