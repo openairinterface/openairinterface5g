@@ -654,7 +654,7 @@ pipeline {
           }
         }
         stage ("Sidelink-OAIUE") {
-          when { expression {do5GUeTest} }
+          when { expression {do5Gtest || do5GUeTest} }
           steps {
             script {
               triggerDownstreamJob ('RAN-Sidelink-OAIUE')
