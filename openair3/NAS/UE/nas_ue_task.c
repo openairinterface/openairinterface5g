@@ -230,11 +230,8 @@ void *nas_ue_task(void *args_p)
         if ((NAS_CONN_ESTABLI_CNF (msg_p).errCode == AS_SUCCESS)
             || (NAS_CONN_ESTABLI_CNF (msg_p).errCode == AS_TERMINATED_NAS)) {
           nas_proc_establish_cnf(user, NAS_CONN_ESTABLI_CNF(msg_p).nasMsg.nas_data, NAS_CONN_ESTABLI_CNF(msg_p).nasMsg.length);
-
-          /* TODO checks if NAS will free the nas message, better to do it there anyway! */
-          // result = itti_free (ITTI_MSG_ORIGIN_ID(msg_p), NAS_CONN_ESTABLI_CNF(msg_p).nasMsg.data);
-          // AssertFatal (result == EXIT_SUCCESS, "Failed to free memory (%d)!\n", result);
         }
+        free(NAS_CONN_ESTABLI_CNF(msg_p).nasMsg.nas_data);
 
         break;
 

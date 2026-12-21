@@ -1784,7 +1784,8 @@ static void rrc_ue_process_rrcConnectionReconfiguration(const protocol_ctxt_t *c
 
         for (list_count = 0; list_count < r_r8->dedicatedInfoNASList->list.count; list_count++) {
           pdu_length = r_r8->dedicatedInfoNASList->list.array[list_count]->size;
-          pdu_buffer = r_r8->dedicatedInfoNASList->list.array[list_count]->buf;
+          pdu_buffer = malloc_or_fail(pdu_length);
+          memcpy(pdu_buffer, r_r8->dedicatedInfoNASList->list.array[list_count]->buf, pdu_length);
           msg_p = itti_alloc_new_message(TASK_RRC_UE, 0, NAS_CONN_ESTABLI_CNF);
           NAS_CONN_ESTABLI_CNF(msg_p).errCode = AS_SUCCESS;
           NAS_CONN_ESTABLI_CNF(msg_p).nasMsg.length = pdu_length;
@@ -1792,8 +1793,6 @@ static void rrc_ue_process_rrcConnectionReconfiguration(const protocol_ctxt_t *c
           itti_send_msg_to_task(TASK_NAS_UE, ctxt_pP->instance, msg_p);
         }
         LOG_D(RRC, "Sent NAS_CONN_ESTABLI_CNF to NAS layer via itti!\n");
-
-        free (r_r8->dedicatedInfoNASList);
       }
 
     } // c1 present
