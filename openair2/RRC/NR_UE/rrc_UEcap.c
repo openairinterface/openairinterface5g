@@ -3,8 +3,35 @@
  */
 
 #include "common/utils/LOG/log.h"
+#include "common/config/config_userapi.h"
 #include "rrc_defs.h"
 #include "rrc_proto.h"
+#include "uecap_config.h"
+
+/* Read the "uecap<instance>" section of the configuration, absent parameters take their default value */
+void nr_rrc_ue_read_uecap_config(int instance, nr_uecap_config_t *cfg)
+{
+  char section[32];
+  snprintf(section, sizeof(section), UECAP_CONFIG_SECTION_PREFIX "%d", instance);
+  paramdef_t params[] = UECAP_CONFIG_PARAMS_DEF(cfg);
+  int ret = config_get(config_get_if(), params, sizeofArray(params), section);
+  AssertFatal(ret >= 0, "could not read UE capability configuration section %s\n", section);
+  AssertFatal(cfg->release >= 15 && cfg->release <= 17, "UE capability release version %d not supported\n", cfg->release);
+}
+
+static NR_AccessStratumRelease_t get_uecap_release(int release)
+{
+  switch (release) {
+    case 15:
+      return NR_AccessStratumRelease_rel15;
+    case 16:
+      return NR_AccessStratumRelease_rel16;
+    case 17:
+      return NR_AccessStratumRelease_rel17;
+    default:
+      AssertFatal(false, "Invalid release version %d\n", release);
+  }
+}
 
 // Maximum channel bandwidth (MHz) per band and SCS (15/30/60 kHz) for a single CC, 0 = SCS not defined
 // for the band. Transcribed from TS 38.101-1 v15.7.0 Table 5.3.5-1.
@@ -249,6 +276,7 @@ static void set_received_filters(NR_UE_NR_Capability_t *cap, const OCTET_STRING_
  * filter: frequencyBandListFilter of the nr request (may be NULL), ue_CapEnquiryExt: ue-CapabilityEnquiryExt (may be NULL).
  */
 void nr_rrc_ue_update_capability(OAI_NR_UECapability_t *UECap,
+                                 const nr_uecap_config_t *cfg,
                                  int nr_band,
                                  int scs,
                                  const NR_FreqBandList_t *filter,
@@ -275,6 +303,7 @@ void nr_rrc_ue_update_capability(OAI_NR_UECapability_t *UECap,
     UECap->UE_NR_Capability = create_minimal_capability(nr_band, allowed);
 
   NR_UE_NR_Capability_t *cap = UECap->UE_NR_Capability;
+  cap->accessStratumRelease = get_uecap_release(cfg->release);
   NR_RF_Parameters_t *rf = &cap->rf_Parameters;
   /* supportedBandListNR: exactly one entry. Keep the first one (with its per-band parameters), drop the others */
   if (rf->supportedBandListNR.list.count == 0)

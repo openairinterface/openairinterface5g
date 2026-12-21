@@ -2006,6 +2006,7 @@ NR_UE_RRC_INST_t* nr_rrc_init_ue(char* uecap_file, int instance_id, int num_ant_
     /* Verify consistency of num PHY antennas vs UE Capabilities */
     verify_ue_cap(rrc->UECap.UE_NR_Capability, num_ant_tx);
   }
+  nr_rrc_ue_read_uecap_config(instance_id, &rrc->uecap_cfg);
 
   memset(&rrc->timers_and_constants, 0, sizeof(rrc->timers_and_constants));
   set_default_timers_and_constants(&rrc->timers_and_constants);
@@ -2957,7 +2958,7 @@ static void nr_rrc_ue_process_ueCapabilityEnquiry(NR_UE_RRC_INST_t *rrc, NR_UECa
   const NR_FreqBandList_t *band_filter = nr_filter ? nr_filter->frequencyBandListFilter : NULL;
   const OCTET_STRING_t *enq_ext = ueCapabilityEnquiry_ie->ue_CapabilityEnquiryExt;
 
-  nr_rrc_ue_update_capability(&rrc->UECap, rrc->cell_info.nr_band, rrc->cell_info.scs, band_filter, enq_ext);
+  nr_rrc_ue_update_capability(&rrc->UECap, &rrc->uecap_cfg, rrc->cell_info.nr_band, rrc->cell_info.scs, band_filter, enq_ext);
   ASN_STRUCT_FREE(asn_DEF_NR_UE_CapabilityRequestFilterNR, nr_filter); // nr_rrc_ue_update_capability() copied what it needs
 
   xer_fprint(stdout, &asn_DEF_NR_UE_NR_Capability, (void *)rrc->UECap.UE_NR_Capability);

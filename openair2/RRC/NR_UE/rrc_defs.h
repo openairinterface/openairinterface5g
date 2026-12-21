@@ -38,6 +38,7 @@
 #include "NR_VarMeasReport.h"
 
 #include "RRC/NR/nr_rrc_common.h"
+#include "uecap_config.h"
 #include "as_message.h"
 #include "common/utils/nr/nr_common.h"
 #include "notified_fifo.h"
@@ -221,6 +222,7 @@ typedef struct NR_UE_RRC_INST_s {
 
   rrc_cell_info_t cell_info;
   OAI_NR_UECapability_t UECap;
+  nr_uecap_config_t uecap_cfg; /* modifications of UECap from the configuration file */
   NR_UE_Timers_Constants_t timers_and_constants;
 
   RA_trigger_t ra_trigger;
