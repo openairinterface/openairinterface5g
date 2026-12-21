@@ -700,6 +700,20 @@ static void test_bearer_context_modification_request(void)
       .cause = {.type = E1AP_CAUSE_TRANSPORT, .value = E1AP_TRANSPORT_CAUSE_RESOURCE_UNAVAILABLE},
   };
 
+  // PDU session to modify with DRBs to setup only (no DRB To Modify List)
+  DRB_nGRAN_to_setup_t drb_to_setup_3 = drb_to_setup_template(1 + uniformrandom() * E1AP_MAX_NUM_DRBS);
+  drb_to_setup_3.pdcp_config = dummy_pdcp_config;
+  drb_to_setup_3.sdap_config = dummy_sdap_config;
+  drb_to_setup_3.qosFlows[0] = dummy_qos_flows;
+  drb_to_setup_3.qosFlows[0].qfi = uniformrandom() * 64;
+  *drb_to_setup_3.drb_inactivity_timer = 700;
+
+  pdu_session_to_mod_t pdusession_mod_item_3 = {
+      .sessionId = uniformrandom() * 256,
+      .numDRB2Setup = 1,
+      .DRBnGRanList[0] = drb_to_setup_3,
+  };
+
   // Initialize the Bearer Context Modification Request
   e1ap_bearer_mod_req_t orig = {
       .gNB_cu_cp_ue_id = 0x1234,
@@ -709,15 +723,16 @@ static void test_bearer_context_modification_request(void)
       .bearerContextStatus = malloc_or_fail(sizeof(*orig.bearerContextStatus)),
       .inactivityTimer = malloc_or_fail(sizeof(*orig.inactivityTimer)),
       .numPDUSessions = 2,
-      .numPDUSessionsMod = 2,
+      .numPDUSessionsMod = 3,
       .numPDUSessionsRem = 2,
   };
   orig.pduSession = calloc_or_fail(2, sizeof(*orig.pduSession));
   orig.pduSession[0] = pdusession_setup_item;
   orig.pduSession[1] = pdusession_setup_item_2;
-  orig.pduSessionMod = calloc_or_fail(2, sizeof(*orig.pduSessionMod));
+  orig.pduSessionMod = calloc_or_fail(3, sizeof(*orig.pduSessionMod));
   orig.pduSessionMod[0] = pdusession_mod_item;
   orig.pduSessionMod[1] = pdusession_mod_item_2;
+  orig.pduSessionMod[2] = pdusession_mod_item_3;
   orig.pduSessionRem = calloc_or_fail(2, sizeof(*orig.pduSessionRem));
   orig.pduSessionRem[0] = pdu_session_to_remove;
   orig.pduSessionRem[1] = pdu_session_to_remove_2;
