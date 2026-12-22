@@ -871,7 +871,7 @@ typedef struct ngap_initial_context_setup_req_s {
 
   /* allowed nssai */
   uint8_t nb_allowed_nssais;
-  nssai_t allowed_nssai[8];
+  nssai_t allowed_nssai[NR_MAX_NB_ALLOWED_SNSSAI];
 
   /* Security algorithms */
   ngap_security_capabilities_t security_capabilities;
