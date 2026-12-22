@@ -466,12 +466,8 @@ int nr_pusch_channel_estimation(PHY_VARS_gNB *gNB,
   NR_DL_FRAME_PARMS *fp = &gNB->frame_parms;
   if (pusch_pdu->transform_precoding == transformPrecoder_disabled) {
     // Note: pilot returned by the following function is already the complex conjugate of the transmitted DMRS
-    const uint32_t *gold = nr_gold_pusch(fp->N_RB_UL,
-                                         fp->symbols_per_slot,
-                                         gNB->gNB_config.cell_config.phy_cell_id.value,
-                                         pusch_pdu->scid,
-                                         Ns,
-                                         symbol);
+    const uint32_t *gold =
+        nr_gold_pusch(fp->N_RB_UL, fp->symbols_per_slot, pusch_pdu->ul_dmrs_scrambling_id, pusch_pdu->scid, Ns, symbol);
     float beta_dmrs_pusch = get_beta_dmrs(pusch_pdu->num_dmrs_cdm_grps_no_data, pusch_pdu->dmrs_config_type == pusch_dmrs_type2);
     int16_t dmrs_scaling = (1 / beta_dmrs_pusch) * (1 << 14);
     nr_pusch_dmrs_rx(fp->Ncp,
