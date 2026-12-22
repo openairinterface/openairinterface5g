@@ -446,8 +446,9 @@ int ngap_gNB_nas_uplink(instance_t instance, ngap_uplink_nas_t *ngap_uplink_nas_
     ie->id = NGAP_ProtocolIE_ID_id_NAS_PDU;
     ie->criticality = NGAP_Criticality_reject;
     ie->value.present = NGAP_UplinkNASTransport_IEs__value_PR_NAS_PDU;
-    ie->value.choice.NAS_PDU.buf = ngap_uplink_nas_p->nas_pdu.buf;
-    ie->value.choice.NAS_PDU.size = ngap_uplink_nas_p->nas_pdu.len;
+    byte_array_t nas_pdu = copy_byte_array(ngap_uplink_nas_p->nas_pdu);
+    ie->value.choice.NAS_PDU.buf = nas_pdu.buf;
+    ie->value.choice.NAS_PDU.size = nas_pdu.len;
   }
   /* mandatory */
   {
