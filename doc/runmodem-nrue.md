@@ -150,8 +150,6 @@ The `--uecap_file` option can be used to pass the UE Capabilities input file
 - `targets/PROJECTS/GENERIC-NR-5GC/CONF/uecap_portsX.xml` for X=1,2,4 layer(s).
   Those are sample files and might need to be tweaked for your scenario.
 
-Not providing this option yields empty UE capabilities being sent to the gNB.
-
 This option is available for the following combinations of operation modes and gNB/nrUE softmodems:
 
 | Mode       | Executable     | Description                                         |
@@ -160,7 +158,20 @@ This option is available for the following combinations of operation modes and g
 | phy-test   | nr-softmodem   | Mimic the reception of UE capabilities by the gNB   |
 | do-ra      | nr-softmodem   | Mimic the reception of UE capabilities by the gNB   |
 
-e.g.
+If this option is not provided in SA, the UE generates automatically minimal UE capability information to be sent to the gNB.
+Additionally, it is possible to select UE capability information to be modified via UE configuration file per-UE-instance.
+These additional parameters can be set regardless of the presence of the UE capability file.
+The section name is `uecap<instance>` and currently the following parameters can be selected:
+- `release`
+
+Example of usage in config file:
+```
+uecap0 = {
+  release = 16;
+};
+```
+
+Exaple of command line for UE capability file:
 
 ```shell
 sudo ./nr-uesoftmodem -r 106 --numerology 1 --band 78 -C 3319680000 --ue-nb-ant-tx 2 --ue-nb-ant-rx 2 --uecap_file /opt/oai-nr-ue/etc/uecap.xml

@@ -39,6 +39,7 @@ void set_rlf_sib1_timers_and_constants(NR_UE_Timers_Constants_t *tac, NR_UE_Time
 void *rrc_nrue_task(void *args_p);
 void *rrc_nrue(void *args_p);
 void nr_rrc_ue_update_capability(OAI_NR_UECapability_t *UECap,
+                                 const nr_uecap_config_t *cfg,
                                  int nr_band,
                                  int scs,
                                  const NR_FreqBandList_t *filter,
