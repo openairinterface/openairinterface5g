@@ -19,6 +19,7 @@
 #include "assertions.h"
 #include "utils.h"
 #include "common/utils/threadPool/pthread_utils.h"
+#include "openair1/PHY/TOOLS/tools_defs.h"
 
 typedef struct {
   int magic;
@@ -266,6 +267,34 @@ IQChannelErrorType shm_td_iq_channel_rx(ShmTDIQChannel *channel,
   } else {
     memcpy(tx_iq_data, base_ptr + first_sample, num_samples * sizeof(sample_t));
     memset(base_ptr + first_sample, 0, num_samples * sizeof(sample_t));
+  }
+  return CHANNEL_NO_ERROR;
+}
+
+IQChannelErrorType shm_td_iq_channel_rx_add(ShmTDIQChannel *channel,
+                                            uint64_t timestamp,
+                                            uint64_t num_samples,
+                                            int antenna,
+                                            sample_t *rx_iq_data)
+{
+  AssertFatal(antenna < channel->nb_rx_ant, "Invalid antenna index %d num_antennas %d\n", antenna, channel->nb_rx_ant);
+  ShmTDIQChannelData *data = channel->data;
+  uint64_t current_time = atomic_load_explicit(&data->timestamp, memory_order_relaxed);
+  if (timestamp > current_time) {
+    return CHANNEL_ERROR_TOO_EARLY;
+  }
+  if (current_time - timestamp >= CIRCULAR_BUFFER_SIZE) {
+    return CHANNEL_ERROR_TOO_LATE;
+  }
+
+  sample_t *base_ptr = channel->rx_iq_data + antenna * CIRCULAR_BUFFER_SIZE;
+  uint64_t first_sample = timestamp % CIRCULAR_BUFFER_SIZE;
+  uint64_t first_part = CIRCULAR_BUFFER_SIZE - first_sample < num_samples ? CIRCULAR_BUFFER_SIZE - first_sample : num_samples;
+  add_cpx_vector((const c16_t *)(base_ptr + first_sample), (c16_t *)rx_iq_data, first_part);
+  memset(base_ptr + first_sample, 0, first_part * sizeof(sample_t));
+  if (first_part < num_samples) {
+    add_cpx_vector((const c16_t *)base_ptr, (c16_t *)(rx_iq_data + first_part), num_samples - first_part);
+    memset(base_ptr, 0, (num_samples - first_part) * sizeof(sample_t));
   }
   return CHANNEL_NO_ERROR;
 }

@@ -108,6 +108,25 @@ IQChannelErrorType shm_td_iq_channel_rx(ShmTDIQChannel *channel,
                                         sample_t *tx_iq_data);
 
 /**
+ * @brief Add iq data from the channel to a buffer, saturating, and clear it in the channel
+ *
+ * Same timing checks as shm_td_iq_channel_rx(), but the samples are added in place to rx_iq_data rather than copied,
+ * so a server can sum several UEs without a copy of each. On error rx_iq_data is left as it is.
+ *
+ * @param channel The ShmTDIQChannel structure.
+ * @param timestamp The timestamp for which to get the RX IQ data slot.
+ * @param num_samples The number of samples to add.
+ * @param antenna The antenna index.
+ * @param rx_iq_data The buffer to add the RX IQ data to.
+ * @return CHANNEL_NO_ERROR if successful, error type otherwise
+ */
+IQChannelErrorType shm_td_iq_channel_rx_add(ShmTDIQChannel *channel,
+                                            uint64_t timestamp,
+                                            uint64_t num_samples,
+                                            int antenna,
+                                            sample_t *rx_iq_data);
+
+/**
  * @brief Advances the time in the channel by specified number of samples
  *
  * @param channel The ShmTDIQChannel structure.

@@ -194,6 +194,44 @@ TEST(RotateAddCpxVector, AccumulatesAcrossMultipleCalls)
   }
 }
 
+// add_cpx_vector(): y = sat16(y + x) for every length through all tiers and their tails, with x
+// and y at any sample offset (vrtsim adds from a ring at timestamp % ring size).
+TEST(AddCpxVector, MatchesReferenceAtAnyLengthAndOffset)
+{
+  for (int N = 0; N <= 40; N++) {
+    for (int off = 0; off < 16; off++) {
+      auto x = small_c16(N + off, 20000);
+      AlignedVector512<c16_t> y(N + off), y_ref(N + off);
+      for (int i = 0; i < N + off; i++) {
+        y[i] = y_ref[i] = {(int16_t)(i * 997 - 20000), (int16_t)(15000 - i * 811)};
+      }
+      add_cpx_vector(x.data() + off, y.data() + off, N);
+      for (int i = off; i < N + off; i++) {
+        y_ref[i] = {sat16_ref((int32_t)y_ref[i].r + x[i].r), sat16_ref((int32_t)y_ref[i].i + x[i].i)};
+      }
+      for (int i = 0; i < N + off; i++) {
+        ASSERT_EQ(y[i].r, y_ref[i].r) << "N " << N << " off " << off << " i " << i;
+        ASSERT_EQ(y[i].i, y_ref[i].i) << "N " << N << " off " << off << " i " << i;
+      }
+    }
+  }
+}
+
+TEST(AddCpxVector, SaturatesInsteadOfWrapping)
+{
+  const int N = 21;
+  AlignedVector512<c16_t> x(N), y(N);
+  for (int i = 0; i < N; i++) {
+    x[i] = {i % 2 ? (int16_t)30000 : (int16_t)-30000, i % 2 ? (int16_t)-30000 : (int16_t)30000};
+    y[i] = x[i];
+  }
+  add_cpx_vector(x.data(), y.data(), N);
+  for (int i = 0; i < N; i++) {
+    EXPECT_EQ(y[i].r, i % 2 ? INT16_MAX : INT16_MIN) << i;
+    EXPECT_EQ(y[i].i, i % 2 ? INT16_MIN : INT16_MAX) << i;
+  }
+}
+
 // --- Benchmarks: not run by default, see main() below (pass --run_benchmarks) ---
 
 static void BM_rotate_add_cpx_vector_fused(benchmark::State &state)
