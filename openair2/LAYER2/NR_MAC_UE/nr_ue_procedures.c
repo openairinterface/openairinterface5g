@@ -623,8 +623,9 @@ static int nr_ue_process_dci_ul_01(NR_UE_MAC_INST_t *mac,
   /* CSI_REQUEST */
   long csi_K2 = -1;
   nfapi_nr_ue_csi_payload_t csi_report = {0};
-  if (dci->csi_request.nbits > 0 && dci->csi_request.val > 0)
-    csi_report = nr_ue_aperiodic_csi_reporting(mac, dci->csi_request, dci->time_domain_assignment.val, &csi_K2);
+  if (dci->csi_request.nbits > 0 && dci->csi_request.val > 0
+      && !nr_ue_aperiodic_csi_reporting(mac, dci->csi_request, dci->time_domain_assignment.val, &csi_K2, &csi_report))
+    return -1;
 
   /* SRS_REQUEST */
   AssertFatal(dci->srs_request.nbits == 2, "If SUL is supported in the cell, there is an additional bit in SRS request field\n");
