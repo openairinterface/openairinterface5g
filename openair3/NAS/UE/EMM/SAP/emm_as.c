@@ -348,6 +348,14 @@ static int _emm_as_recv(nas_user_t *user, const char *msg, int len,
            emm_cause);
     break;
 
+  case ATTACH_ACCEPT:
+    rc = emm_recv_attach_accept(user, &emm_msg->attach_accept, emm_cause);
+    break;
+
+  case ATTACH_REJECT:
+    rc = emm_recv_attach_reject(user, &emm_msg->attach_reject, emm_cause);
+    break;
+
   case DETACH_ACCEPT:
     rc = emm_recv_detach_accept(user, &emm_msg->detach_accept, emm_cause);
     break;
@@ -429,14 +437,13 @@ static int _emm_as_data_ind(nas_user_t *user, const emm_as_data_t *msg, int *emm
                    EPS_MOBILITY_MANAGEMENT_MESSAGE) {
           /* Process EMM data */
           rc = _emm_as_recv(user, plain_msg, bytes, emm_cause);
-          free(plain_msg);
         } else if (header.protocol_discriminator ==
                    EPS_SESSION_MANAGEMENT_MESSAGE) {
           const OctetString data = {bytes, (uint8_t *)plain_msg};
           /* Foward ESM data to EPS session management */
           rc = lowerlayer_data_ind(user, &data);
-          free(plain_msg);
         }
+        free(plain_msg);
       }
     } else {
       /* Process successfull lower layer transfer indication */
@@ -472,7 +479,6 @@ static int _emm_as_establish_cnf(nas_user_t *user, const emm_as_establish_t *msg
 {
   LOG_FUNC_IN;
 
-  int decoder_rc;
   int rc = RETURNerror;
 
   LOG_TRACE(INFO, "EMMAS-SAP - Received AS connection establish confirm");
@@ -487,46 +493,9 @@ static int _emm_as_establish_cnf(nas_user_t *user, const emm_as_establish_t *msg
     LOG_FUNC_RETURN (rc);
   }
 
-  nas_message_t nas_msg;
-  memset(&nas_msg, 0 , sizeof(nas_message_t));
-
-  /* Decode initial NAS message */
-  decoder_rc = nas_message_decode((char *)(msg->NASmsg.value),
-                                  &nas_msg,
-                                  msg->NASmsg.length,
-                                  user->emm_data->security);
-
-  if (decoder_rc < 0) {
-    LOG_TRACE(WARNING, "EMMAS-SAP - Failed to decode initial NAS message"
-              "(err=%d)", decoder_rc);
-    *emm_cause = EMM_CAUSE_PROTOCOL_ERROR;
-    LOG_FUNC_RETURN (decoder_rc);
-  }
-
-  /* Process initial NAS message */
-  EMM_msg *emm_msg = &nas_msg.plain.emm;
-
-  switch (emm_msg->header.message_type) {
-  case ATTACH_ACCEPT:
-    rc = emm_recv_attach_accept(user, &emm_msg->attach_accept, emm_cause);
-    break;
-
-  case ATTACH_REJECT:
-    rc = emm_recv_attach_reject(user, &emm_msg->attach_reject, emm_cause);
-    break;
-
-  case DETACH_ACCEPT:
-    break;
-
-  case TRACKING_AREA_UPDATE_ACCEPT:
-    break;
-
-  default:
-    LOG_TRACE(WARNING, "EMMAS-SAP - Initial NAS message 0x%x is "
-              "not valid", emm_msg->header.message_type);
-    *emm_cause = EMM_CAUSE_MESSAGE_TYPE_NOT_COMPATIBLE;
-    break;
-  }
+  /* Decipher and dispatch to EMM or ESM like any other downlink NAS message */
+  const emm_as_data_t data = {.ueid = user->ueid, .delivered = true, .NASmsg = msg->NASmsg};
+  rc = _emm_as_data_ind(user, &data, emm_cause);
 
   LOG_FUNC_RETURN (rc);
 }
