@@ -485,15 +485,53 @@ static uint32_t nr_pdcch_decode_candidate(c16_t *e_rx,
   return polar_decoder_int16(tmp_e, payload, 1, polar_msg_type, payload_size, L);
 }
 
+/// L1-internal data of a DCI decoded in this slot (same index as dci_ind->dci_list), for the repetition check only
+typedef struct {
+  const fapi_nr_coreset_t *coreset; ///< CORESET of the PDCCH reception
+  uint8_t start_symbol; ///< first symbol of the monitoring occasion
+  uint8_t L; ///< aggregation level
+} nr_decoded_dci_t;
+
+/// same CORESET: same resources and CCE-to-REG mapping, so that CCE indices refer to the same REGs
+static bool nr_same_coreset(const fapi_nr_coreset_t *a, const fapi_nr_coreset_t *b)
+{
+  return a == b
+         || (!memcmp(a->frequency_domain_resource, b->frequency_domain_resource, sizeof(a->frequency_domain_resource))
+             && a->rb_offset == b->rb_offset && a->duration == b->duration && a->CceRegMappingType == b->CceRegMappingType
+             && a->RegBundleSize == b->RegBundleSize && a->InterleaverSize == b->InterleaverSize && a->ShiftIndex == b->ShiftIndex);
+}
+
+/** @brief Whether a PDCCH candidate repeats a DCI already decoded in this slot
+ * A PDCCH occupies its CCEs (TS 38.211 7.3.2.2), and CCE indices count within one CORESET and monitoring occasion
+ * (TS 38.213 10.1). A candidate with the same RNTI and payload size whose CCEs overlap those of a decoded DCI in the
+ * same CORESET and monitoring occasion is the same PDCCH found again at another aggregation level or in another search
+ * space. A candidate on other CCEs is a different PDCCH, e.g. DCI 0_1 and 1_1 of equal size in the same slot. */
+static bool nr_dci_candidate_already_decoded(const fapi_nr_dci_indication_t *dci_ind,
+                                             const nr_decoded_dci_t *decoded,
+                                             rnti_t rnti,
+                                             int payload_size,
+                                             const fapi_nr_coreset_t *coreset,
+                                             int start_symbol,
+                                             int first_cce,
+                                             int L)
+{
+  for (int i = 0; i < dci_ind->number_of_dcis; i++) {
+    const fapi_nr_dci_indication_pdu_t *found = &dci_ind->dci_list[i];
+    if (found->rnti == rnti && found->payloadSize == payload_size && decoded[i].start_symbol == start_symbol
+        && nr_same_coreset(decoded[i].coreset, coreset) && first_cce < found->n_CCE + decoded[i].L && found->n_CCE < first_cce + L)
+      return true;
+  }
+  return false;
+}
+
 static void nr_dci_decoding_procedure(const UE_nr_rxtx_proc_t *proc,
                                       c16_t *pdcch_e_rx,
                                       fapi_nr_dl_config_dci_dl_pdu_rel15_t *rel15,
-                                      fapi_nr_dci_indication_t *dci_ind)
+                                      fapi_nr_dci_indication_t *dci_ind,
+                                      nr_decoded_dci_t *decoded,
+                                      int start_symbol)
 {
   int e_rx_cand_idx = 0;
-  // if DCI for SIB we don't break after finding 1st DCI with that RNTI
-  // there might be SIB1 and otherSIB in the same slot with the same length
-  bool is_SI = rel15->rnti == SI_RNTI;
 
   for (int j = 0; j < rel15->number_of_candidates; j++) {
     int CCEind = rel15->CCE[j];
@@ -502,16 +540,8 @@ static void nr_dci_decoding_procedure(const UE_nr_rxtx_proc_t *proc,
     // Loop over possible DCI lengths
     
     for (int k = 0; k < rel15->num_dci_options; k++) {
-      // skip this candidate if we've already found one with the
-      // same rnti and size at a different aggregation level
       int dci_length = rel15->dci_length_options[k];
-      int ind;
-      for (ind = 0; ind < dci_ind->number_of_dcis; ind++) {
-        if (!is_SI && rel15->rnti == dci_ind->dci_list[ind].rnti && dci_length == dci_ind->dci_list[ind].payloadSize) {
-          break;
-        }
-      }
-      if (ind < dci_ind->number_of_dcis)
+      if (nr_dci_candidate_already_decoded(dci_ind, decoded, rel15->rnti, dci_length, &rel15->coreset, start_symbol, CCEind, L))
         continue;
       uint64_t dci_estimation[2] = {0};
       LOG_D(NR_PHY_DCI,
@@ -563,6 +593,7 @@ static void nr_dci_decoding_procedure(const UE_nr_rxtx_proc_t *proc,
         dci->cset_start = rel15->BWPStart + cset_start + rel15->coreset.rb_offset;
         dci->payloadSize = dci_length;
         memcpy(dci->payloadBits, dci_estimation, (dci_length + 7) / 8);
+        decoded[dci_ind->number_of_dcis] = (nr_decoded_dci_t){.coreset = &rel15->coreset, .start_symbol = start_symbol, .L = L};
         dci_ind->number_of_dcis++;
         break;    // If DCI is found, no need to check for remaining DCI lengths
       } else {
@@ -663,13 +694,14 @@ void nr_pdcch_dci_indication(const UE_nr_rxtx_proc_t *proc,
   NR_UE_PDCCH_CONFIG *phy_pdcch_config = &phy_data->phy_pdcch_config;
 
   fapi_nr_dci_indication_t dci_ind = {.SFN = proc->frame_rx, .slot = proc->nr_slot_rx};
+  nr_decoded_dci_t decoded[sizeofArray(dci_ind.dci_list)];
   sl_nr_sci_indication_t sci_ind = {.sfn = proc->frame_rx, .slot = proc->nr_slot_rx};
   
 
   for (int ss_idx = 0; ss_idx < phy_pdcch_config->nb_search_space; ss_idx++) {
     fapi_nr_dl_config_dci_dl_pdu_rel15_t *rel15 = &phy_pdcch_config->pdcch_config[ss_idx];
-    uint8_t unused_start_symb[NR_SYMBOLS_PER_SLOT] = {0};
-    const int num_monitoring_occ = get_pdcch_mon_occasions_slot(rel15, ue->frame_parms.symbols_per_slot, unused_start_symb);
+    uint8_t start_symb[NR_SYMBOLS_PER_SLOT] = {0};
+    const int num_monitoring_occ = get_pdcch_mon_occasions_slot(rel15, ue->frame_parms.symbols_per_slot, start_symb);
     const int llr_stride = llr_size / rel15->coreset.duration;
     int n_rb, cset_start;
     if (!sci_indication) {
@@ -698,7 +730,7 @@ void nr_pdcch_dci_indication(const UE_nr_rxtx_proc_t *proc,
       if (sci_indication)
         nr_sci_decoding_procedure(proc, pdcch_e_rx, rel15, &sci_ind, ss_idx);
       else
-        nr_dci_decoding_procedure(proc, pdcch_e_rx, rel15, &dci_ind);
+        nr_dci_decoding_procedure(proc, pdcch_e_rx, rel15, &dci_ind, decoded, start_symb[m]);
     }
   }
 
