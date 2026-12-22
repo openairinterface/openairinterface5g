@@ -51,8 +51,9 @@ services:
             - NET_ADMIN  # for interface bringup
             - NET_RAW    # for ping
             - IPC_LOCK   # for memory locking
+            - SYS_NICE   # for real-time thread priority and affinity
         environment:
-            USE_ADDITIONAL_OPTIONS: -r 106 --numerology 1 --band 77 -C 4049760000 --ssb 516 --uicc0.imsi 208990100001100 --log_config.global_log_options level,nocolor,time --device.name vrtsim
+            USE_ADDITIONAL_OPTIONS: -r 106 --numerology 1 --band 77 -C 4049760000 --ssb 516 --uicc0.imsi 208990100001100 --log_config.global_log_options level,nocolor,time --device.name vrtsim --thread-pool -1,-1,-1,-1 --num-dl-actors 2 --num-ul-actors 1
         devices:
              - /dev/net/tun:/dev/net/tun
         volumes:
