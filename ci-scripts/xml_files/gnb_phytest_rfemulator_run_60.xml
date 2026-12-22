@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: LicenseRef-CSSL-1.0 -->
 <testCaseList>
-  <htmlTabName>Timing phytest 60 MHz 2x2</htmlTabName>
+  <htmlTabName>Timing phytest 60 MHz RFemulator</htmlTabName>
 
   <testCase>
     <class>Custom_Command</class>
@@ -13,7 +13,7 @@
     <class>Initialize_eNB</class>
     <desc>Initialize gNB USRP</desc>
     <node>caracal</node>
-    <Initialize_eNB_args>-O ci-scripts/conf_files/gnb.band79.162prb.usrpn300.phytest-dora.conf --phy-test --gNBs.[0].pdsch_AntennaPorts_XP 2 --RUs.[0].nb_tx 2 --RUs.[0].nb_rx 2 -q -U 768 -T 162 -t 23 -D 127 -m 23 -M 162 -l 2 --usrp-tx-thread-config 1 --log_config.global_log_options level,nocolor,time</Initialize_eNB_args>
+    <Initialize_eNB_args>-O ci-scripts/conf_files/gnb.band79.162prb.usrpn300.phytest-dora.conf --phy-test -q -U 768 -T 162 -t 23 -D 127 -m 23 -M 162 --device.name rf_emulator --rf_emulator.noise_level_dBFS -36 --log_config.global_log_options level,nocolor,time</Initialize_eNB_args>
     <cmd_prefix>numactl --cpunodebind=netdev:enp94s0f0np0 --membind=netdev:enp94s0f0np0</cmd_prefix>
   </testCase>
 
@@ -26,7 +26,7 @@
   <testCase>
     <class>AnalyzeRTStats</class>
     <desc>Analyze Real-Time Stats</desc>
-    <stats_cfg>datalog_rt_stats.60.2x2.yaml</stats_cfg>
+    <stats_cfg>datalog_rt_stats.1x1.60.yaml</stats_cfg>
     <node>caracal</node>
   </testCase>
 

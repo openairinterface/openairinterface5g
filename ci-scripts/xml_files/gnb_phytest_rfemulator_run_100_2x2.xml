@@ -14,7 +14,6 @@
     <desc>Initialize gNB USRP</desc>
     <node>caracal</node>
     <Initialize_eNB_args>-O ci-scripts/conf_files/gnb.band79.273prb.usrpn300.phytest-dora.conf --phy-test -q -U 768 -T 273 -t 23 -D 127 -m 23 -M 273 -l 2 --device.name rf_emulator --rf_emulator.noise_level_dBFS -36 --log_config.global_log_options level,nocolor,time</Initialize_eNB_args>
-    <air_interface>NR</air_interface>
     <cmd_prefix>numactl --cpunodebind=netdev:enp94s0f0np0 --membind=netdev:enp94s0f0np0</cmd_prefix>
   </testCase>
 
@@ -33,9 +32,9 @@
 
   <testCase>
     <class>Terminate_eNB</class>
-    <node>caracal</node>
     <always_exec>true</always_exec>
     <desc>Terminate gNB</desc>
+    <node>caracal</node>
     <analysis>
       <services>nr-softmodem=EndsWithBye</services>
     </analysis>
