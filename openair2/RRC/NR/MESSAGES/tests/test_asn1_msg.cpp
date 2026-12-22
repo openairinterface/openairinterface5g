@@ -14,6 +14,7 @@ extern "C" {
 #include "common/utils/LOG/log.h"
 #include "NR_DRB-ToAddMod.h"
 #include "NR_DRB-ToAddModList.h"
+#include "NR_DL-DCCH-Message.h"
 #include "NR_SRB-ToAddModList.h"
 #include "NR_InterFreqCarrierFreqInfo.h"
 #include "ds/byte_array.h"
@@ -299,6 +300,37 @@ TEST(nr_asn1, rrc_reconfiguration)
 
   free_byte_array(msg);
   free_RRCReconfiguration_params(params);
+}
+
+TEST(nr_asn1, rrc_reconfiguration_drb_release_only)
+{
+  int drb_rel[] = {3, 5};
+  nr_rrc_reconfig_param_t params = {.drb_rel = drb_rel, .n_drb_rel = 2};
+  byte_array_t msg = do_RRCReconfiguration(&params);
+
+  NR_DL_DCCH_Message_t *dcch = nullptr;
+  asn_dec_rval_t dec = uper_decode_complete(nullptr, &asn_DEF_NR_DL_DCCH_Message, (void **)&dcch, msg.buf, msg.len);
+  const auto check_release = [&]() {
+    ASSERT_EQ(dec.code, RC_OK);
+    ASSERT_EQ(dcch->message.present, NR_DL_DCCH_MessageType_PR_c1);
+    const auto *c1 = dcch->message.choice.c1;
+    ASSERT_EQ(c1->present, NR_DL_DCCH_MessageType__c1_PR_rrcReconfiguration);
+    const auto &ext = c1->choice.rrcReconfiguration->criticalExtensions;
+    ASSERT_EQ(ext.present, NR_RRCReconfiguration__criticalExtensions_PR_rrcReconfiguration);
+    const auto *rbc = ext.choice.rrcReconfiguration->radioBearerConfig;
+    ASSERT_NE(rbc, nullptr);
+    EXPECT_EQ(rbc->srb_ToAddModList, nullptr);
+    EXPECT_EQ(rbc->drb_ToAddModList, nullptr);
+    ASSERT_NE(rbc->drb_ToReleaseList, nullptr);
+    const auto &list = rbc->drb_ToReleaseList->list;
+    ASSERT_EQ(list.count, params.n_drb_rel);
+    for (int i = 0; i < list.count; i++)
+      EXPECT_EQ(*list.array[i], drb_rel[i]);
+  };
+  check_release();
+
+  ASN_STRUCT_FREE(asn_DEF_NR_DL_DCCH_Message, dcch);
+  free_byte_array(msg);
 }
 
 TEST(nr_asn1, sib2_basic_encode_decode)
