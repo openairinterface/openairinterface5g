@@ -86,8 +86,54 @@ jobs:
             exit 1
           fi
 
+  verify-commit-assets:
+    runs-on: ubuntu-24.04
+
+    if: github.event_name == 'pull_request_target'
+
+    steps:
+      - name: Check commits for assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMMITS: ${{ github.event.pull_request.commits }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          echo "Checking PR history for assets"
+
+          set -o pipefail
+          shopt -s inherit_errexit
+
+          git init -q pr && cd pr
+          git fetch -q --no-tags --filter=blob:none --depth=$((COMMITS + 1)) \
+            "https://github.com/${{ github.repository }}" "$HEAD_SHA"
+
+          SHAS=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/commits" \
+            --jq '.[].sha')
+
+          ASSETS=$(for SHA in $SHAS; do
+            git diff-tree -r --numstat --diff-filter=AM --no-commit-id "$SHA" \
+              | awk -F'\t' '$1 == "-" || tolower($3) ~ /\.svg"?$/ { print $3 }' \
+              | sed "s|.*|- ${SHA:0:7}: \`&\`|"
+          done)
+
+          if [ -n "$ASSETS" ]; then
+            echo -e "Assets found in PR:\n$ASSETS"
+            gh pr comment ${{ github.event.pull_request.number }} --repo ${{ github.repository }} --body "$(cat <<EOF
+          > [!WARNING]
+          > The following assets were found:
+          $(sed 's/^/> /' <<<"$ASSETS")
+
+          Consider moving them out of this repository:
+
+          1. Move assets to [duranta-project/assets](https://github.com/duranta-project/assets) and open a PR against \`main\`. Link it in this PR’s description.
+          2. Reference assets in the documentation using their commit SHA (\`https://raw.githubusercontent.com/duranta-project/assets/<commit-sha>/<path>\`), updating references if the SHA changes.
+          3. Rewrite this PR’s history to remove the assets; deleting them in a later commit keeps them in history.
+          EOF
+          )"
+          fi
+
   check-labels:
-    needs: [verify-signed-commits, verify-commit-emails]
+    needs: [verify-signed-commits, verify-commit-emails, verify-commit-assets]
     runs-on: ubuntu-24.04
 
     if: github.event_name == 'pull_request_target'
