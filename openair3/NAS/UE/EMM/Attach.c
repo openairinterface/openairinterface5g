@@ -511,6 +511,34 @@ int emm_proc_attach_accept(nas_user_t *user, long t3412, long t3402, long t3423,
   LOG_FUNC_RETURN(rc);
 }
 
+static void _emm_store_plmn(plmn_t *list, uint8_t *n_plmns, uint8_t max, plmn_t plmn)
+{
+  for (uint8_t i = 0; i < *n_plmns; i++) {
+    if (PLMNS_ARE_EQUAL(list[i], plmn)) {
+      return;
+    }
+  }
+  if (*n_plmns >= max) {
+    memmove(list, list + 1, (max - 1) * sizeof(*list));
+    *n_plmns = max - 1;
+  }
+  list[(*n_plmns)++] = plmn;
+}
+
+static void _emm_store_tai(tai_t *list, uint8_t *n_tais, uint8_t max, tai_t tai)
+{
+  for (uint8_t i = 0; i < *n_tais; i++) {
+    if (TAIS_ARE_EQUAL(list[i], tai)) {
+      return;
+    }
+  }
+  if (*n_tais >= max) {
+    memmove(list, list + 1, (max - 1) * sizeof(*list));
+    *n_tais = max - 1;
+  }
+  list[(*n_tais)++] = tai;
+}
+
 /****************************************************************************
  **                                                                        **
  ** Name:    emm_proc_attach_reject()                                  **
@@ -637,33 +665,32 @@ int emm_proc_attach_reject(nas_user_t *user, int emm_cause, const OctetString *e
   case EMM_CAUSE_PLMN_NOT_ALLOWED:
   case EMM_CAUSE_NOT_AUTHORIZED_IN_PLMN:
     /* Store the PLMN identity in the "forbidden PLMN list" */
-    if (user->emm_data->fplmn.n_plmns < EMM_DATA_FPLMN_MAX) {
-      user->emm_data->fplmn.plmn[user->emm_data->fplmn.n_plmns++] = user->emm_data->splmn;
-    }
+    _emm_store_plmn(user->emm_data->fplmn.plmn, &user->emm_data->fplmn.n_plmns, EMM_DATA_FPLMN_MAX, user->emm_data->splmn);
     break;
 
   case EMM_CAUSE_TA_NOT_ALLOWED:
     /* Store the current TAI in the list of "forbidden tracking
      * areas for regional provision of service" */
-    if (user->emm_data->ftai.n_tais < EMM_DATA_FTAI_MAX) {
-      user->emm_data->ftai.tai[user->emm_data->ftai.n_tais++] = current_tai;
-    }
+    _emm_store_tai(user->emm_data->ftai.tai, &user->emm_data->ftai.n_tais, EMM_DATA_FTAI_MAX, current_tai);
     break;
 
   case EMM_CAUSE_ROAMING_NOT_ALLOWED:
+  case EMM_CAUSE_NO_SUITABLE_CELLS:
     /* Store the current TAI in the list of "forbidden tracking
      * areas for roaming" */
-    if (user->emm_data->ftai_roaming.n_tais < EMM_DATA_FTAI_ROAMING_MAX) {
-      user->emm_data->ftai_roaming.tai[user->emm_data->ftai_roaming.n_tais++] = current_tai;
-    }
+    _emm_store_tai(user->emm_data->ftai_roaming.tai,
+                   &user->emm_data->ftai_roaming.n_tais,
+                   EMM_DATA_FTAI_ROAMING_MAX,
+                   current_tai);
     break;
 
   case EMM_CAUSE_EPS_NOT_ALLOWED_IN_PLMN:
     /* Store the PLMN identity in the "forbidden PLMNs for GPRS
      * service" list */
-    if (user->emm_data->fplmn_gprs.n_plmns < EMM_DATA_FPLMN_GPRS_MAX) {
-      user->emm_data->fplmn_gprs.plmn[user->emm_data->fplmn_gprs.n_plmns++] = user->emm_data->splmn;
-    }
+    _emm_store_plmn(user->emm_data->fplmn_gprs.plmn,
+                    &user->emm_data->fplmn_gprs.n_plmns,
+                    EMM_DATA_FPLMN_GPRS_MAX,
+                    user->emm_data->splmn);
     break;
 
   default :
