@@ -20,7 +20,7 @@ from typing import NamedTuple
 #-----------------------------------------------------------
 import cls_cmd
 import cls_analysis
-from cls_ci_helper import archiveArtifact
+from cls_ci_helper import archiveArtifact, branchToImageTag
 
 #-----------------------------------------------------------
 # Helper functions used here and in other classes
@@ -143,6 +143,19 @@ def GetDeployedServices(ssh, file):
 			deployed_services.append((s, c))
 	return deployed_services
 
+def GetBaseImageTag(cmd, ctx, dockerfileprefix):
+	if not ctx.g.merge:
+		return 'develop'
+	tag = branchToImageTag(ctx.g.branch)
+	if ctx.g.targetBranch == 'develop':
+		cmd.run(f'git diff HEAD..origin/develop -- cmake_targets/build_oai cmake_targets/tools/build_helper docker/Dockerfile.base{dockerfileprefix} | grep --colour=never -i INDEX')
+		if re.search('index', cmd.getBefore()) is not None:
+			return tag
+	# integration_20xx_wyy branches always rebuild ran-base
+	if re.search('integration_20([0-9]{2})_w([0-9]{2})', ctx.g.branch) is not None:
+		return tag
+	return 'develop'
+
 class DeploymentOpt(NamedTuple):
 	"""Options to deploy/stop/undeploy docker compose services"""
 	yaml_path: str # directory of docker-compose.yml, relative to workspace
@@ -167,9 +180,7 @@ class Containerize():
 		dockerfileprefix = '.ubuntu'
 
 		baseImage = 'ran-base'
-		baseTag = 'develop'
 		buildImage = 'ran-build'
-		forceBaseImageBuild = False
 		imageTag = 'develop'
 
 		result = re.search('native_cuda_armv8', image_kind)
@@ -230,19 +241,10 @@ class Containerize():
 
 		cmd.cd(lSourcePath)
 
+		baseTag = GetBaseImageTag(cmd, ctx, dockerfileprefix)
 		if ctx.g.merge:
-			imageTag = 'ci-temp'
-			if ctx.g.targetBranch == 'develop':
-				cmd.run(f'git diff HEAD..origin/develop -- cmake_targets/build_oai cmake_targets/tools/build_helper docker/Dockerfile.base{dockerfileprefix} | grep --colour=never -i INDEX')
-				result = re.search('index', cmd.getBefore())
-				if result is not None:
-					forceBaseImageBuild = True
-					baseTag = 'ci-temp'
-			# if the branch name contains integration_20xx_wyy, let rebuild ran-base
-			result = re.search('integration_20([0-9]{2})_w([0-9]{2})', ctx.g.branch)
-			if not forceBaseImageBuild and result is not None:
-				forceBaseImageBuild = True
-				baseTag = 'ci-temp'
+			imageTag = branchToImageTag(ctx.g.branch)
+			forceBaseImageBuild = baseTag != 'develop'
 		else:
 			forceBaseImageBuild = True
 
@@ -256,7 +258,6 @@ class Containerize():
 		# Build the base image only on Push Events (not on Merge Requests)
 		# On when the base image docker file is being modified.
 		if forceBaseImageBuild:
-			cmd.run(f"docker image rm {baseImage}:{baseTag}")
 			logfile = f'{lSourcePath}/{baseImage}.docker.log'
 			option = f" --build-arg UBUNTU_IMAGE={DEFAULT_REGISTRY}/{ubuntuImage}"
 			cmd.run(f"docker build --target {baseImage} --tag {baseImage}:{baseTag} --file docker/Dockerfile.base{dockerfileprefix} {option} . &> {logfile}", timeout=1600)
@@ -338,6 +339,9 @@ class Containerize():
 		cmd.run(f'docker logout {DEFAULT_REGISTRY}')
 		# Remove all intermediate build images and clean up
 		cmd.run(f"docker image rm ran-build:{imageTag} ran-build-asan:{imageTag} ran-build-fhi72:{imageTag} || true")
+		# ran-base:develop (updated by push events) is kept for later PR builds
+		if baseTag != 'develop':
+			cmd.run(f"docker image rm {baseImage}:{baseTag}")
 		cmd.run(f"docker volume prune --force")
 
 		# Remove some cached artifacts to prevent out of diskspace problem
@@ -368,32 +372,39 @@ class Containerize():
 		logging.debug('Building on server: ' + node)
 		cmd = cls_cmd.getConnection(node)
 		cmd.cd(lSourcePath)
+		tag = branchToImageTag(ctx.g.branch)
 
-		# check that ran-base image exists as we expect it
 		baseImage = 'ran-base'
-		baseTag = 'develop'
-		if ctx.g.merge:
-			if ctx.g.targetBranch == 'develop':
-				cmd.run(f'git diff HEAD..origin/develop -- cmake_targets/build_oai cmake_targets/tools/build_helper docker/Dockerfile.base.ubuntu | grep --colour=never -i INDEX')
-				result = re.search('index', cmd.getBefore())
-				if result is not None:
-					baseTag = 'ci-temp'
+		baseTag = GetBaseImageTag(cmd, ctx, '.ubuntu')
+		# Not every Build_Image pipeline is followed by unit tests, so BuildImage
+		# removes its per-branch ran-base itself; rebuild it here (mostly from the
+		# build cache) and remove it once done.
+		rebuildBase = baseTag != 'develop'
+		if rebuildBase:
+			logfile = f'{lSourcePath}/{baseImage}-unittest.docker.log'
+			cmd.run(f'docker login -u oaicicd -p oaicicd {DEFAULT_REGISTRY}')
+			cmd.run(f'docker build --target {baseImage} --tag {baseImage}:{baseTag} --file docker/Dockerfile.base.ubuntu --build-arg UBUNTU_IMAGE={DEFAULT_REGISTRY}/ubuntu:noble . &> {logfile}', timeout=1600)
+			cmd.run(f'docker logout {DEFAULT_REGISTRY}')
+			archiveArtifact(cmd, ctx, logfile)
 		ret = cmd.run(f"docker image inspect --format=\'Size = {{{{.Size}}}} bytes\' {baseImage}:{baseTag}")
 		if ret.returncode != 0:
-			logging.error(f'No {baseImage} image present, cannot build tests')
+			logging.error(f'No {baseImage}:{baseTag} image present, cannot build tests')
 			HTML.CreateHtmlTestRowQueue("Unit test build failed", 'KO', [])
 			cmd.close()
 			return False
 
 		# build ran-unittests image
 		logfile = f'{lSourcePath}/unittest-build.log'
-		ret = cmd.run(f'docker build --progress=plain --tag ran-unittests:{baseTag} --file ci-scripts/{dockerfile} . &> {logfile}')
+		cmd.run(f'sed -i -e "s#{baseImage}:develop#{baseImage}:{baseTag}#" ci-scripts/{dockerfile}')
+		ret = cmd.run(f'docker build --progress=plain --tag ran-unittests:{tag} --file ci-scripts/{dockerfile} . &> {logfile}')
 
 		archiveArtifact(cmd, ctx, logfile)
 		if ret.returncode != 0:
 			logging.error(f'Cannot build unit tests')
 			HTML.CreateHtmlTestRowQueue("Unit test build failed", 'KO', [dockerfile])
-			cmd.run(f'docker image rm --force ran-unittests:{baseTag}')
+			cmd.run(f'docker image rm --force ran-unittests:{tag}')
+			if rebuildBase:
+				cmd.run(f'docker image rm {baseImage}:{baseTag}')
 			cmd.close()
 			return False
 
@@ -403,14 +414,16 @@ class Containerize():
 		# I would like to run it with --rm and mount the ctest result directory to avoid 'docker cp'
 		# below, but then permissions are messed up and we can't remove the directory without sudo
 		# making the next pipeline fail
-		cmd.run('docker rm --force --volumes ran-unittests')
-		ret = cmd.run(f'docker run -a STDOUT {runtime_opt} --shm-size=2g --workdir /oai-ran/build/ --env LD_LIBRARY_PATH=/oai-ran/build/ --name ran-unittests ran-unittests:{baseTag} ctest --no-label-summary -j$(nproc) {ctest_opt}')
-		cmd.run('docker cp ran-unittests:/oai-ran/build/Testing/Temporary/LastTest.log .')
+		cmd.run(f'docker rm --force --volumes ran-unittests-{tag}')
+		ret = cmd.run(f'docker run -a STDOUT {runtime_opt} --shm-size=2g --workdir /oai-ran/build/ --env LD_LIBRARY_PATH=/oai-ran/build/ --name ran-unittests-{tag} ran-unittests:{tag} ctest --no-label-summary -j$(nproc) {ctest_opt}')
+		cmd.run(f'docker cp ran-unittests-{tag}:/oai-ran/build/Testing/Temporary/LastTest.log .')
 		archiveArtifact(cmd, ctx, f'{lSourcePath}/LastTest.log')
-		cmd.run('docker cp ran-unittests:/oai-ran/build/Testing/Temporary/LastTestsFailed.log .')
+		cmd.run(f'docker cp ran-unittests-{tag}:/oai-ran/build/Testing/Temporary/LastTestsFailed.log .')
 		archiveArtifact(cmd, ctx, f'{lSourcePath}/LastTestsFailed.log')
-		cmd.run('docker rm ran-unittests')
-		cmd.run(f'docker image rm ran-unittests:{baseTag}')
+		cmd.run(f'docker rm ran-unittests-{tag}')
+		cmd.run(f'docker image rm ran-unittests:{tag}')
+		if rebuildBase:
+			cmd.run(f'docker image rm {baseImage}:{baseTag}')
 		cmd.run(f"docker volume prune --force")
 		cmd.run(f"docker buildx prune --filter until=1h --force")
 		logging.debug(cmd.run("df -h").stdout)
@@ -436,11 +449,9 @@ class Containerize():
 			HTML.CreateHtmlTestRowQueue(msg, 'KO', [])
 			return False
 
-		orgTag = 'develop'
-		if ctx.g.merge:
-			orgTag = 'ci-temp'
+		orgTag = branchToImageTag(ctx.g.branch) if ctx.g.merge else 'develop'
 		for image in IMAGES:
-			tagToUse = tag_prefix + ctx.g.branch
+			tagToUse = branchToImageTag(tag_prefix + ctx.g.branch)
 			imageTag = f"{image}:{tagToUse}"
 			ret = ssh.run(f'docker image tag {image}:{orgTag} {imagePrefix}/{imageTag}')
 			if ret.returncode != 0:
@@ -482,16 +493,16 @@ class Containerize():
 				return False, msg
 		pulled_images = []
 		for image in images:
-			imagePrefTag = f"{image}:{tag_prefix}{tag}"
-			imageTag = f"{image}:{tag}"
-			response = cmd.run(f'docker pull {registry}/{imagePrefTag}')
+			registryImage = f"{registry}/{image}:{branchToImageTag(tag_prefix + tag)}"
+			localImage = f"oai-ci/{image}:{tag}"
+			response = cmd.run(f'docker pull {registryImage}')
 			if response.returncode != 0:
-				msg = f'Could not pull {image} from local registry: {imagePrefTag}'
+				msg = f'Could not pull {image} from registry: {registryImage}'
 				logging.error(msg)
 				return False, msg
-			cmd.run(f'docker tag {registry}/{imagePrefTag} oai-ci/{imageTag}')
-			cmd.run(f'docker rmi {registry}/{imagePrefTag}')
-			pulled_images += [f"oai-ci/{imageTag}"]
+			cmd.run(f'docker tag {registryImage} {localImage}')
+			cmd.run(f'docker rmi {registryImage}')
+			pulled_images += [localImage]
 		if username is not None and password is not None:
 			response = cmd.run(f'docker logout {registry}')
 			# we have the images, if logout fails it's no problem
@@ -501,7 +512,7 @@ class Containerize():
 	def Pull_Image_from_Registry(ctx, HTML, node, images, tag=None, tag_prefix="", registry=DEFAULT_REGISTRY, username="oaicicd", password="oaicicd"):
 		logging.debug(f'\u001B[1m Pulling image(s) on server: {node}\u001B[0m')
 		if not tag:
-			tag = ctx.g.branch
+			tag = branchToImageTag(ctx.g.branch)
 		with cls_cmd.getConnection(node) as cmd:
 			success, msg = Containerize.Pull_Image(cmd, images, tag, tag_prefix, registry, username, password)
 		param = f"on node {node}"
@@ -514,7 +525,7 @@ class Containerize():
 	def Clean_Test_Server_Images(ctx, HTML, node, images, tag=None):
 		logging.debug(f'\u001B[1m Cleaning image(s) from server: {node}\u001B[0m')
 		if not tag:
-			tag = ctx.g.branch
+			tag = branchToImageTag(ctx.g.branch)
 
 		status = True
 		with cls_cmd.getConnection(node) as myCmd:
@@ -556,7 +567,7 @@ class Containerize():
 				return False
 			logging.info(f'\u001B[1mDeploying object(s) "{services}" on server {node}\u001B[0m')
 			ExistEnvFilePrint(ssh, wd)
-			WriteEnvFile(ssh, services, wd, ctx.g.branch, ctx.g.flexric_tag)
+			WriteEnvFile(ssh, services, wd, branchToImageTag(ctx.g.branch), ctx.g.flexric_tag)
 			if num_attempts <= 0:
 				raise ValueError(f'Invalid value for num_attempts: {num_attempts}, must be greater than 0')
 			for attempt in range(num_attempts):
