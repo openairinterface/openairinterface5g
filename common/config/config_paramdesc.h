@@ -56,6 +56,11 @@ typedef union checkedparam {
 
   } s2;
   struct {
+    int (*f2a)(configmodule_interface_t *cfg,
+               paramdef_t *param); /* check a double against an authorized range, defined by its min and max value */
+    double okdblrange[CONFIG_MAX_NUMCHECKVAL];  /* double array, store min and max values  */
+  } s2a;
+  struct {
     int (*f3)(configmodule_interface_t *cfg, paramdef_t *param); /* check a string against a list of authorized values */
     char *okstrval[CONFIG_MAX_NUMCHECKVAL];                      /* string array, store possible values  */
     int  num_okstrval;                                           /* number of valid values in the checkingval array */
