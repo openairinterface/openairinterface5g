@@ -702,11 +702,11 @@ uint32_t nr_rx_pdsch(PHY_VARS_NR_UE *ue,
     uint32_t csi_res_odd = (csi_res_bitmap >> 16) & 0xfff;
     uint32_t count_even = count_bits(&csi_res_even, 1);
     uint32_t count_odd = count_bits(&csi_res_odd, 1);
-    int start = freq_alloc->first_rb + dlsch_config->BWPStart;
-    int end = freq_alloc->last_rb + 1;
-    for (int rb = start; rb < end; rb++) {
-      if ((freq_alloc->bitmap[rb / 32] >> (rb % 32)) & 0x01)
-        csi_re_count += (rb % 2 == 0) ? count_even : count_odd;
+    for (int rb = freq_alloc->first_rb; rb <= freq_alloc->last_rb; rb++) {
+      if ((freq_alloc->bitmap[rb / 32] >> (rb % 32)) & 0x01) {
+        const int abs_rb = rb + dlsch_config->BWPStart;
+        csi_re_count += (abs_rb % 2 == 0) ? count_even : count_odd;
+      }
     }
     nb_re_pdsch = (nb_re_pdsch > csi_re_count) ? (nb_re_pdsch - csi_re_count) : 0;
     if (csi_re_count > 0) {
