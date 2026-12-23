@@ -212,6 +212,9 @@ static int ngap_gNB_handle_ng_setup_response(sctp_assoc_t assoc_id, uint16_t str
     return -1;
   }
 
+  /* After an AMF reconnect the descriptor still holds the previous NG Setup Response */
+  ngap_gNB_clear_amf_setup_info(amf_desc_p);
+
   NGAP_FIND_PROTOCOLIE_BY_ID(NGAP_NGSetupResponseIEs_t, ie, container,
                              NGAP_ProtocolIE_ID_id_ServedGUAMIList, true);
 

@@ -18,6 +18,7 @@ struct ngap_gNB_amf_data_s *ngap_gNB_get_AMF(ngap_gNB_instance_t *instance_p, sc
 struct ngap_gNB_amf_data_s *ngap_gNB_get_AMF_from_instance(ngap_gNB_instance_t *instance_p);
 
 void ngap_gNB_remove_amf_desc(ngap_gNB_instance_t * instance);
+void ngap_gNB_clear_amf_setup_info(ngap_gNB_amf_data_t *amf);
 
 void ngap_gNB_insert_new_instance(ngap_gNB_instance_t *new_instance_p);
 

@@ -127,21 +127,27 @@ ngap_gNB_instance_t *ngap_gNB_get_instance(instance_t instance)
   return NULL;
 }
 
+/* Free what the NG Setup Response stored in the AMF descriptor */
+void ngap_gNB_clear_amf_setup_info(ngap_gNB_amf_data_t *amf)
+{
+  while (!STAILQ_EMPTY(&amf->served_guami)) {
+    struct served_guami_s *guami = STAILQ_FIRST(&amf->served_guami);
+    STAILQ_REMOVE_HEAD(&amf->served_guami, next);
+    free(guami);
+  }
+  free(amf->amf_name);
+  amf->amf_name = NULL;
+}
+
 void ngap_gNB_remove_amf_desc(ngap_gNB_instance_t * instance) 
 {
 
     struct ngap_gNB_amf_data_s *amf = NULL;
     struct ngap_gNB_amf_data_s *amfNext = NULL;
-    struct served_guami_s* guamInfo;
     for (amf = RB_MIN(ngap_amf_map, &instance->ngap_amf_head); amf; amf = amfNext) {
       amfNext = RB_NEXT(ngap_amf_map, &instance->ngap_amf_head, amf);
       RB_REMOVE(ngap_amf_map, &instance->ngap_amf_head, amf);
-      while (!STAILQ_EMPTY(&amf->served_guami)) {
-        guamInfo = STAILQ_FIRST(&amf->served_guami);
-        STAILQ_REMOVE_HEAD(&amf->served_guami, next);
-        free(guamInfo);
-      }
-      free(amf->amf_name);
+      ngap_gNB_clear_amf_setup_info(amf);
       free(amf);
     }
 }
