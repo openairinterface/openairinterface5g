@@ -152,7 +152,7 @@ void handle_nr_uci_pucch_2_3_4(gNB_MAC_INST *nrmac,
                                frame_t frame,
                                slot_t slot,
                                const nfapi_nr_uci_pucch_pdu_format_2_3_4_t *uci_234);
-
+void handle_nr_uci_pusch(gNB_MAC_INST *nrmac, nr_cell_sched_t *cell, frame_t frame, slot_t slot, const nfapi_nr_uci_pusch_pdu_t *pusch_pdu);
 void config_uldci(const NR_UE_ServingCell_Info_t *sc_info,
                   const nfapi_nr_pusch_pdu_t *pusch_pdu,
                   dci_pdu_rel15_t *dci_pdu_rel15,
@@ -204,6 +204,7 @@ uint16_t configure_csi_pdu(nfapi_nr_dl_tti_csi_rs_pdu_rel15_t *csi_pdu,
                            const int stream_index,
                            const uint16_t fapi_beam);
 void nr_schedule_prs(gNB_MAC_INST *mac, nr_cell_sched_t *cell, frame_t frame, slot_t slot, nfapi_nr_dl_tti_request_t *DL_req);
+bool nr_schedule_aperiodic_csi_report(NR_UE_info_t *UE, nfapi_nr_pusch_pdu_t *pusch_pdu, int trig_id);
 void nr_csi_meas_reporting(gNB_MAC_INST *mac, nr_cell_sched_t *cell, frame_t frameP, slot_t slotP);
 uint16_t get_fapi_csi_index(nfapi_nr_dl_tti_request_body_t *dl_req, nfapi_nr_dl_tti_pdsch_pdu_rel15_t *pdsch_pdu);
 void nr_measgap_scheduling(gNB_MAC_INST *nr_mac, const nr_cell_sched_t *cell, frame_t frame, sub_frame_t slot);
@@ -258,6 +259,7 @@ void fill_dci_pdu_rel15(const NR_UE_ServingCell_Info_t *servingCellInfo,
                         int dci_format,
                         int rnti_type,
                         int srs_request,
+                        int csi_request,
                         NR_SearchSpace_t *ss,
                         NR_ControlResourceSet_t *coreset,
                         long pdsch_HARQ_ACK_Codebook,
@@ -575,7 +577,7 @@ void post_process_ulsch(gNB_MAC_INST *nr_mac,
                         post_process_pusch_t *pusch,
                         NR_UE_info_t *UE,
                         NR_sched_pusch_t *sched_pusch,
-                        int sched_srs);
+                        nr_aperiodic_channel_t sched_aperiodic);
 
 float nr_mac_get_snr(const nr_power_control_t *pc);
 float nr_mac_get_rssi(const nr_power_control_t *pc);
