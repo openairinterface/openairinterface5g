@@ -5,6 +5,7 @@ target_link_libraries(noise_device PRIVATE log_headers m)
 target_include_directories(noise_device PUBLIC ./)
 add_subdirectory(batched_fft)
 add_library(channel_pipeline channel_pipeline.c channel_pipeline_simd.c)
+set_target_properties(channel_pipeline PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if (CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
   target_sources(channel_pipeline PRIVATE channel_pipeline_neon.c)
 elseif (AVX512)
@@ -28,6 +29,7 @@ if(ENABLE_CHANNEL_SIM_CUDA)
         phase_noise.cu
         channel_pipeline.cu
     )
+    set_target_properties(oai_cuda_lib PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
     target_link_libraries(oai_cuda_lib PUBLIC CUDA::toolkit)
 
