@@ -636,6 +636,7 @@ void *ngap_gNB_process_itti_msg(void *notUsed)
 
       case NGAP_UPLINK_NAS:
         ngap_gNB_nas_uplink(instance, &NGAP_UPLINK_NAS(received_msg));
+        free_byte_array(NGAP_UPLINK_NAS(received_msg).nas_pdu);
         break;
 
       case NGAP_UE_CAPABILITIES_IND:

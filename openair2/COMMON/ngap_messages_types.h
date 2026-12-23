@@ -469,6 +469,8 @@ typedef struct ngap_nas_first_req_s {
 typedef struct ngap_uplink_nas_s {
   /* Unique UE identifier within an gNB */
   uint32_t gNB_ue_ngap_id;
+  /* AMF UE NGAP ID (mandatory) */
+  uint64_t amf_ue_ngap_id;
   /* NAS pdu */
   byte_array_t nas_pdu;
   /* UserLocationInformation (mandatory) */
