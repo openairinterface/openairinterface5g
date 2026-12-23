@@ -176,6 +176,7 @@ ltebox-nano:
   Host: nano
   NetworkScript: ip a show dev tun1
   Deploy:
+    - "sudo rm -f /opt/hss_sim0609/hss.log"
     - "sudo su -c 'screen -dm -S simulated_hss /opt/hss_sim0609/starthss'"
     - "sleep 1"
     - "sudo /opt/ltebox/tools/start_mme && sudo /opt/ltebox/tools/start_xGw &"
@@ -187,6 +188,7 @@ sabox-nepes:
   Host: nepes
   NetworkScript: ip a show dev tun1
   Deploy:
+    - "sudo rm -f /opt/hss_sim0609/hss.log"
     - "sudo su -c 'screen -dm -S simulated_5g_hss /opt/hss_sim0609/start_5g_hss'"
     - "sleep 1"
     - "sudo /opt/ltebox/tools/start_sabox < /dev/null &> /dev/null"
@@ -198,6 +200,7 @@ ltebox-nepes:
   Host: nepes
   NetworkScript: ip a show dev tun1
   Deploy:
+    - "sudo rm -f /opt/hss_sim0609/hss.log"
     - "sudo su -c 'screen -dm -S simulated_hss /opt/hss_sim0609/starthss'"
     - "sleep 1"
     - "sudo /opt/ltebox/tools/start_mme && sudo /opt/ltebox/tools/start_xGw &"
