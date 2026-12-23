@@ -497,8 +497,14 @@ static int ngap_gNB_handle_initial_context_request(sctp_assoc_t assoc_id, uint16
   /* id-AllowedNSSAI */
   NGAP_FIND_PROTOCOLIE_BY_ID(NGAP_InitialContextSetupRequestIEs_t, ie, container, NGAP_ProtocolIE_ID_id_AllowedNSSAI, true);
   NGAP_DEBUG("AllowedNSSAI.list.count %d\n", ie->value.choice.AllowedNSSAI.list.count);
-  msg->nb_allowed_nssais = ie->value.choice.AllowedNSSAI.list.count;
-  for (i = 0; i < ie->value.choice.AllowedNSSAI.list.count; i++) {
+  int nb_nssai = ie->value.choice.AllowedNSSAI.list.count;
+  if (nb_nssai > NR_MAX_NB_ALLOWED_SNSSAI) {
+    NGAP_ERROR("AllowedNSSAI count %d exceeds max (%d)\n", nb_nssai, NR_MAX_NB_ALLOWED_SNSSAI);
+    itti_free(ITTI_MSG_ORIGIN_ID(message_p), message_p);
+    return -1;
+  }
+  msg->nb_allowed_nssais = nb_nssai;
+  for (i = 0; i < nb_nssai; i++) {
     msg->allowed_nssai[i] = decode_ngap_nssai(&ie->value.choice.AllowedNSSAI.list.array[i]->s_NSSAI);
   }
 
