@@ -132,3 +132,11 @@ check_threshold_variance(physim.5g.nr_ulsim_mu_mimo.test5 "ULSCH total decoding 
 
 check_threshold_variance(physim.5g.nr_pucchsim.test25 "PUCCH23 RX" AVG 39 ABS_VAR 5)
 check_threshold_variance(physim.5g.nr_pucchsim.test26 "PUCCH23 RX" AVG 74 ABS_VAR 5)
+check_threshold_variance(physim.5g.nr_pucchsim.test51 "PUCCH23 RX" AVG 5 ABS_VAR 2)
+check_threshold_variance(physim.5g.nr_pucchsim.test52 "PUCCH23 RX" AVG 16 ABS_VAR 4)
+check_threshold_variance(physim.5g.nr_pucchsim.test53 "PUCCH23 RX" AVG 192 ABS_VAR 40)
+check_threshold_variance(physim.5g.nr_pucchsim.test54 "PUCCH23 RX" AVG 2 ABS_VAR 1)
+check_threshold_variance(physim.5g.nr_pucchsim.test55 "PUCCH23 RX" AVG 2 ABS_VAR 1)
+check_threshold_variance(physim.5g.nr_pucchsim.test56 "PUCCH23 RX" AVG 2 ABS_VAR 1)
+check_threshold_variance(physim.5g.nr_pucchsim.test57 "PUCCH23 RX" AVG 16 ABS_VAR 4)
+check_threshold_variance(physim.5g.nr_pucchsim.test58 "PUCCH23 RX" AVG 2 ABS_VAR 1)

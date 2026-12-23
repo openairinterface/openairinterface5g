@@ -814,7 +814,7 @@ void nr_generate_pucch3_4(c16_t **txdataF,
 
   if (is_pi_over_2_bpsk_enabled == 0) {
     // using QPSK if PUCCH format 3,4 and pi/2-BPSK is not configured, according to subclause 6.3.2.6.2
-    c16_t qpskSymbols[4] = {{baseVal, baseVal}, {-baseVal, baseVal}, {-baseVal, baseVal}, {-baseVal, -baseVal}};
+    c16_t qpskSymbols[4] = {{baseVal, baseVal}, {baseVal, -baseVal}, {-baseVal, baseVal}, {-baseVal, -baseVal}};
     for (int i=0; i < m_symbol; i++) { // QPSK modulation subclause 5.1.3
       int tmp = (btilde[2 * i] & 1) * 2 + (btilde[(2 * i) + 1] & 1);
       d[i] = qpskSymbols[tmp];
@@ -957,13 +957,18 @@ void nr_generate_pucch3_4(c16_t **txdataF,
     for (int k=0; k<(12*nrofPRB); k++) {
       c16_t *yPtr = y_n + l * 12 * nrofPRB;
       c16_t *zPtr = z + l * 12 * nrofPRB + k;
-      *zPtr = (c16_t){0};
-      for (int m = l * 12 * nrofPRB; m < (l + 1) * 12 * nrofPRB; m++) {
+      // Accumulate in 64 bit: the DFT concentrates energy on some bins and a 16-bit sum would wrap
+      int64_t accr = 0, acci = 0;
+      for (int m = 0; m < 12 * nrofPRB; m++) {
         const c16_t angle = {lround(32767 * cos(2 * M_PI * m * k / (12 * nrofPRB))),
-                             lround(32767 * sin(2 * M_PI * m * k / (12 * nrofPRB)))};
-        c16_t tmp = c16mulShift(yPtr[m], angle, 15);
-        csum(*zPtr, *zPtr, c16mulRealShift(tmp, base, 15));
+                             lround(-32767 * sin(2 * M_PI * m * k / (12 * nrofPRB)))};
+        accr += (int64_t)yPtr[m].r * angle.r - (int64_t)yPtr[m].i * angle.i;
+        acci += (int64_t)yPtr[m].r * angle.i + (int64_t)yPtr[m].i * angle.r;
       }
+      accr = ((accr >> 15) * base) >> 15;
+      acci = ((acci >> 15) * base) >> 15;
+      zPtr->r = (int16_t)max(min(accr, INT16_MAX), INT16_MIN);
+      zPtr->i = (int16_t)max(min(acci, INT16_MAX), INT16_MIN);
 
 #ifdef DEBUG_NR_PUCCH_TX
       printf("\t [nr_generate_pucch3_4] transform precoding for formats 3 and 4: (l,k)=(%d,%d)\tz(%d)   = \t(%d, %d)\n",
@@ -1012,19 +1017,24 @@ void nr_generate_pucch3_4(c16_t **txdataF,
   int N_ZC = 12 * nrofPRB;
   c16_t r_u_v_base[N_ZC];
   uint32_t re_offset = 0;
-  uint8_t table_6_4_1_3_3_2_1_dmrs_positions[11][14] = {
-    {(intraSlotFrequencyHopping==0)?0:1,(intraSlotFrequencyHopping==0)?1:0,(intraSlotFrequencyHopping==0)?0:1,0,0,0,0,0,0,0,0,0,0,0}, // PUCCH length = 4
+  // H: intra-slot frequency hopping, D: additional DMRS
+  const uint8_t H = intraSlotFrequencyHopping != 0;
+  const uint8_t D = add_dmrs != 0;
+  // clang-format off
+  const uint8_t table_6_4_1_3_3_2_1_dmrs_positions[11][14] = {
+    {H,!H,H,0,0,0,0,0,0,0,0,0,0,0}, // PUCCH length = 4
     {1,0,0,1,0,0,0,0,0,0,0,0,0,0}, // PUCCH length = 5
     {0,1,0,0,1,0,0,0,0,0,0,0,0,0}, // PUCCH length = 6
     {0,1,0,0,1,0,0,0,0,0,0,0,0,0}, // PUCCH length = 7
     {0,1,0,0,0,1,0,0,0,0,0,0,0,0}, // PUCCH length = 8
     {0,1,0,0,0,0,1,0,0,0,0,0,0,0}, // PUCCH length = 9
-    {0,(add_dmrs==0?0:1),(add_dmrs==0?1:0),(add_dmrs==0?0:1),0,0,(add_dmrs==0?0:1),(add_dmrs==0?1:0),(add_dmrs==0?0:1),0,0,0,0,0}, // PUCCH length = 10
-    {0,(add_dmrs==0?0:1),(add_dmrs==0?1:0),(add_dmrs==0?0:1),0,0,(add_dmrs==0?0:1),(add_dmrs==0?1:0),0,(add_dmrs==0?0:1),0,0,0,0}, // PUCCH length = 11
-    {0,(add_dmrs==0?0:1),(add_dmrs==0?1:0),0,(add_dmrs==0?0:1),0,0,(add_dmrs==0?0:1),(add_dmrs==0?1:0),0,(add_dmrs==0?0:1),0,0,0}, // PUCCH length = 12
-    {0,(add_dmrs==0?0:1),(add_dmrs==0?1:0),0,(add_dmrs==0?0:1),0,0,(add_dmrs==0?0:1),0,(add_dmrs==0?1:0),0,(add_dmrs==0?0:1),0,0}, // PUCCH length = 13
-    {0,(add_dmrs==0?0:1),0,(add_dmrs==0?1:0),0,(add_dmrs==0?0:1),0,0,(add_dmrs==0?0:1),0,(add_dmrs==0?1:0),0,(add_dmrs==0?0:1),0}  // PUCCH length = 14
+    {0,D,!D,D,0,0,D,!D,D,0,0,0,0,0}, // PUCCH length = 10
+    {0,D,!D,D,0,0,D,!D,0,D,0,0,0,0}, // PUCCH length = 11
+    {0,D,!D,0,D,0,0,D,!D,0,D,0,0,0}, // PUCCH length = 12
+    {0,D,!D,0,D,0,0,D,0,!D,0,D,0,0}, // PUCCH length = 13
+    {0,D,0,!D,0,D,0,0,D,0,!D,0,D,0}  // PUCCH length = 14
   };
+  // clang-format on
   int k = 0;
 
   for (int l=0; l<nrofSymbols; l++) {
@@ -1034,16 +1044,18 @@ void nr_generate_pucch3_4(c16_t **txdataF,
     pucch_GroupHopping_t pucch_GroupHopping = pucch_pdu->group_hop_flag + (pucch_pdu->sequence_hop_flag<<1);
     nr_group_sequence_hopping(pucch_GroupHopping,pucch_pdu->hopping_id,n_hop,nr_slot_tx,&u,&v); // calculating u and v value
 
+    // (u,v) depend on n_hop only, so the base sequence changes at most at the hop boundary
+    const bool regen_base = l == 0 || (intraSlotFrequencyHopping && l == nrofSymbols / 2);
+
     // Next we proceed to calculate base sequence for DM-RS signal, according to TS 38.211 subclause 6.4.1.33
-    if (nrofPRB >= 3) { // TS 38.211 subclause 5.2.2.1 (Base sequences of length 36 or larger) applies
+    if (regen_base && nrofPRB >= 3) { // TS 38.211 subclause 5.2.2.1 (Base sequences of length 36 or larger) applies
+      // N_ZC is the largest prime number such that N_ZC < 12 * nrofPRB
       int i = 4;
-
-      while (list_of_prime_numbers[i] < (12*nrofPRB)) i++;
-
-      N_ZC = list_of_prime_numbers[i+1]; // N_ZC is given by the largest prime number such that N_ZC < (12*nrofPRB)
-      double q_base = (N_ZC*(u+1))/31;
-      int8_t q = (uint8_t)floor(q_base + (1/2));
-      q = ((uint8_t)floor(2*q_base)%2 == 0 ? q+v : q-v);
+      while (list_of_prime_numbers[i] < (12 * nrofPRB))
+        i++;
+      N_ZC = list_of_prime_numbers[i - 1];
+      const double q_base = N_ZC * (u + 1) / 31.0;
+      const double q = floor(q_base + 0.5) + ((int)floor(2 * q_base) % 2 == 0 ? v : -v);
 
       for (int n=0; n<(12*nrofPRB); n++) {
         const double tmp = M_PI * q * (n % N_ZC) * ((n % N_ZC) + 1) / N_ZC;
@@ -1059,7 +1071,8 @@ void nr_generate_pucch3_4(c16_t **txdataF,
       }
     }
 
-    if (nrofPRB == 2) { // TS 38.211 subclause 5.2.2.2 (Base sequences of length less than 36 using table 5.2.2.2-4) applies
+    // TS 38.211 subclause 5.2.2.2 (Base sequences of length less than 36 using table 5.2.2.2-4) applies
+    if (regen_base && nrofPRB == 2) {
       for (int n = 0; n < 12 * nrofPRB; n++) {
         c16_t table = {table_5_2_2_2_4_Re[u][n], table_5_2_2_2_4_Im[u][n]};
         r_u_v_base[n] = c16mulRealShift(table, amp, 15);
@@ -1073,7 +1086,8 @@ void nr_generate_pucch3_4(c16_t **txdataF,
       }
     }
 
-    if (nrofPRB == 1) { // TS 38.211 subclause 5.2.2.2 (Base sequences of length less than 36 using table 5.2.2.2-2) applies
+    // TS 38.211 subclause 5.2.2.2 (Base sequences of length less than 36 using table 5.2.2.2-2) applies
+    if (regen_base && nrofPRB == 1) {
       for (int n = 0; n < 12 * nrofPRB; n++) {
         c16_t table = {table_5_2_2_2_2_Re[u][n], table_5_2_2_2_2_Im[u][n]};
         r_u_v_base[n] = c16mulRealShift(table, amp, 15);
@@ -1091,11 +1105,10 @@ void nr_generate_pucch3_4(c16_t **txdataF,
     uint16_t j=0;
     alpha = nr_cyclic_shift_hopping(pucch_pdu->hopping_id,m0,mcs,l,startingSymbolIndex,nr_slot_tx);
 
+    if (intraSlotFrequencyHopping && l >= nrofSymbols / 2) // second hop
+      startingPRB = pucch_pdu->bwp_start + pucch_pdu->second_hop_prb;
     for (int rb=0; rb<nrofPRB; rb++) {
       const int baseRB = rb + startingPRB;
-      if ((intraSlotFrequencyHopping == 1) && (l<floor(nrofSymbols/2))) { // intra-slot hopping enabled, we need to calculate new offset PRB
-        startingPRB = startingPRB + pucch_pdu->second_hop_prb;
-      }
       re_offset = (l + startingSymbolIndex) * frame_parms->ofdm_symbol_size + NR_NB_SC_PER_RB * baseRB;
 
 #ifdef DEBUG_NR_PUCCH_TX

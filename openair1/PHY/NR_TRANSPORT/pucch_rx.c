@@ -445,7 +445,7 @@ void nr_decode_pucch1(PHY_VARS_gNB *gNB,
                       int frame,
                       int slot,
                       nfapi_nr_uci_pucch_pdu_format_0_1_t *uci_pdu,
-                      nfapi_nr_pucch_pdu_t *pucch_pdu)
+                      const nfapi_nr_pucch_pdu_t *pucch_pdu)
 {
 #ifdef DEBUG_NR_PUCCH_RX
   printf(
@@ -496,7 +496,7 @@ void nr_decode_pucch1(PHY_VARS_gNB *gNB,
   // regardless of whether the frequency-hop distance is zero or not,
   // otherwise no intra-slot frequency hopping shall be assumed
   // uint8_t PUCCH_Frequency_Hopping = 0 ; // from higher layers
-  const bool intraSlotFrequencyHopping = pucch_pdu->prb_start != pucch_pdu->second_hop_prb;
+  const bool intraSlotFrequencyHopping = pucch_pdu->freq_hop_flag;
   const float inv_sqrt2 = 0.70710678118f; // 1 / sqrt(2)
   int64_t signal_energy = 0, signal_energy_ant0 = 0;
   uint8_t nb_re_pucch = pucch_pdu->prb_size * NR_NB_SC_PER_RB;
@@ -524,13 +524,15 @@ void nr_decode_pucch1(PHY_VARS_gNB *gNB,
   c16_t z_rx[16][MAX_SIZE_Z] = {0};
   c16_t z_dmrs_rx[16][MAX_SIZE_Z] = {0};
   c16_t z[16][12] = {0};
+  // PRB of the current hop
+  int prb_start = pucch_pdu->bwp_start + pucch_pdu->prb_start;
   for (int l = 0; l < nb_symbols; l++) { // extracting data and dmrs from rxdataF
     if (intraSlotFrequencyHopping && (l >= nb_symbols / 2)) { // intra-slot hopping enabled, we need
       // to calculate new offset PRB
-      pucch_pdu->prb_start = pucch_pdu->bwp_start + pucch_pdu->second_hop_prb;
+      prb_start = pucch_pdu->bwp_start + pucch_pdu->second_hop_prb;
     }
 
-    int re_offset = (l + pucch_pdu->start_symbol_index) * symb_sz + NR_NB_SC_PER_RB * pucch_pdu->prb_start;
+    int re_offset = (l + pucch_pdu->start_symbol_index) * symb_sz + NR_NB_SC_PER_RB * prb_start;
 
     for (int n = 0; n < NR_NB_SC_PER_RB; n++) {
       const int current_subcarrier = (l / 2) * NR_NB_SC_PER_RB + n;
@@ -580,8 +582,9 @@ void nr_decode_pucch1(PHY_VARS_gNB *gNB,
   signal_energy /= (nb_symbols * n_rx);
   signal_energy_ant0 /= nb_symbols;
   int pucch_power_dBtimes10 = 10 * dB_fixed(signal_energy);
-  int max_n0 = max(gNB->measurements.n0_subband_power_tot_dB[pucch_pdu->bwp_start + pucch_pdu->prb_start],
-                   gNB->measurements.n0_subband_power_tot_dB[pucch_pdu->bwp_start + pucch_pdu->second_hop_prb]);
+  int max_n0 = gNB->measurements.n0_subband_power_tot_dB[pucch_pdu->bwp_start + pucch_pdu->prb_start];
+  if (pucch_pdu->freq_hop_flag)
+    max_n0 = max(max_n0, gNB->measurements.n0_subband_power_tot_dB[pucch_pdu->bwp_start + pucch_pdu->second_hop_prb]);
   const int SNRtimes10 = pucch_power_dBtimes10 - (10 * max_n0);
 
   LOG_D(PHY,
@@ -1518,6 +1521,288 @@ void nr_decode_pucch2(PHY_VARS_gNB *gNB,
     uci_pdu->csi_part1.csi_part1_crc = decoderState;
     int csi_bytes = (pucch_pdu->bit_len_csi_part1 + 7) / 8;
     set_uci_payload(&decodedPayload[0], pucch_pdu->bit_len_csi_part1, csi_bytes, uci_pdu->csi_part1.csi_part1_payload, frame, slot);
+  }
+
+  if (pucch_pdu->bit_len_csi_part2 > 0) {
+    uci_pdu->pduBitmap |= 8;
+  }
+}
+
+// DMRS symbols of PUCCH format 3/4 relative to the PUCCH start, TS 38.211 table 6.4.1.3.3.2-1, indexed by
+// nb_symbols - 4. The 4-symbol entry of the two-DMRS tables is the frequency hopping case.
+static const int8_t pucch3_dmrs_2[11][2] =
+    {{0, 2}, {0, 3}, {1, 4}, {1, 4}, {1, 5}, {1, 6}, {2, 7}, {2, 7}, {2, 8}, {2, 9}, {3, 10}};
+static const int8_t pucch3_dmrs_4[5][4] = {{1, 3, 6, 8}, {1, 3, 6, 9}, {1, 4, 7, 10}, {1, 4, 7, 11}, {1, 5, 8, 12}};
+
+// Fill dmrspos[] with the DMRS symbols of a PUCCH format 3 and return their number
+static int nr_pucch3_dmrs_positions(int nb_symbols, bool freq_hop, bool add_dmrs, int dmrspos[4])
+{
+  if (nb_symbols == 4 && !freq_hop) {
+    dmrspos[0] = 1;
+    return 1;
+  }
+  if (!add_dmrs || nb_symbols < 10) {
+    for (int d = 0; d < 2; d++)
+      dmrspos[d] = pucch3_dmrs_2[nb_symbols - 4][d];
+    return 2;
+  }
+  for (int d = 0; d < 4; d++)
+    dmrspos[d] = pucch3_dmrs_4[nb_symbols - 10][d];
+  return 4;
+}
+
+// Short-block (3 to 11 bits) maximum-likelihood decode of PUCCH format 3. Transform precoding spreads
+// every modulation symbol over the whole allocation, so the allocation is one frequency group. Each hop
+// (or the whole slot without hopping) is one coherent set: the metric of a codeword is the sum over sets
+// and antennas of |dmrs_ref + D|^2, D being the correlation of the despread data with the codeword.
+// dmrs_ref and D are both unshifted sums of received samples, dmrs_ref scaled by sqrt(2) to match the
+// magnitude of the +-1 codeword LUT, so that DMRS and data are weighted by their energy. Each RE adds at
+// most 2^16 to a 32-bit per-symbol sum (192 * 2^16 at 16 PRB), and the sums over symbols and the metric
+// are 64-bit, so no shift is needed.
+static uint64_t nr_pucch3_ml_shortblock(int nb_bit,
+                                        int Prx,
+                                        int ndata,
+                                        int nb_re_data,
+                                        int nb_re_data_padded,
+                                        int nsets,
+                                        const uint8_t data_set[ndata],
+                                        const c64_t dmrs_ref[2][Prx],
+                                        c16_t r_ext[Prx][ndata][nb_re_data_padded],
+                                        c16_t r_ext2[Prx][ndata][nb_re_data_padded])
+{
+  const int nchunk = nb_re_data / 4; // 128-bit chunks of 4 REs
+  uint64_t corr = 0;
+  int cw_ML = 0;
+  // Codeword cw+1 = cw ^ all-ones basis vector: its modulated sequence is the negation of cw's, so one
+  // correlation D gives both metrics, |dmrs_ref + D|^2 for cw and |dmrs_ref - D|^2 for cw+1
+  for (int cw = 0; cw < 1 << nb_bit; cw += 2) {
+    const simde__m128i *modcw = (simde__m128i *)&pucch2_lut[nb_bit - 3][cw].cw;
+    c64_t D[2][Prx];
+    memset(D, 0, sizeof(D));
+    for (int aa = 0; aa < Prx; aa++) {
+      int ci = 0; // the 32-bit codeword is repeated over the data REs, 4 chunks of 4 REs
+      for (int symb = 0; symb < ndata; symb++) {
+        const simde__m128i *rext = (simde__m128i *)r_ext[aa][symb];
+        const simde__m128i *rext2 = (simde__m128i *)r_ext2[aa][symb];
+        simde__m128i re = simde_mm_setzero_si128();
+        simde__m128i im = simde_mm_setzero_si128();
+        for (int k = 0; k < nchunk; k++) {
+          re = simde_mm_add_epi32(re, simde_mm_madd_epi16(modcw[ci], rext[k]));
+          im = simde_mm_add_epi32(im, simde_mm_madd_epi16(modcw[ci], rext2[k]));
+          ci = (ci + 1) & 3;
+        }
+        simde__m128i ri = simde_mm_hadd_epi32(re, im);
+        ri = simde_mm_hadd_epi32(ri, ri);
+        const int32_t *v = (const int32_t *)&ri;
+        csum(D[data_set[symb]][aa], D[data_set[symb]][aa], ((c32_t){v[0], v[1]}));
+      }
+    }
+
+    uint64_t corr_even = 0, corr_odd = 0;
+    for (int set = 0; set < nsets; set++)
+      for (int aa = 0; aa < Prx; aa++) {
+        const c64_t ref = dmrs_ref[set][aa], d = D[set][aa];
+        corr_even += squaredMod(((c64_t){ref.r + d.r, ref.i + d.i}));
+        corr_odd += squaredMod(((c64_t){ref.r - d.r, ref.i - d.i}));
+      }
+    if (corr_even > corr) {
+      corr = corr_even;
+      cw_ML = cw;
+    }
+    if (corr_odd > corr) {
+      corr = corr_odd;
+      cw_ML = cw + 1;
+    }
+  }
+  return cw_ML;
+}
+
+void nr_decode_pucch3(PHY_VARS_gNB *gNB,
+                      c16_t **rxdataF,
+                      int frame,
+                      int slot,
+                      nfapi_nr_uci_pucch_pdu_format_2_3_4_t *uci_pdu,
+                      const nfapi_nr_pucch_pdu_t *pucch_pdu)
+{
+  NR_DL_FRAME_PARMS *frame_parms = &gNB->frame_parms;
+  const int nb_symbols = pucch_pdu->nr_of_symbols;
+  const bool freq_hop = pucch_pdu->freq_hop_flag;
+  const int nb_bit = pucch_pdu->bit_len_harq + pucch_pdu->sr_flag + pucch_pdu->bit_len_csi_part1 + pucch_pdu->bit_len_csi_part2;
+  AssertFatal(nb_symbols >= 4 && nb_symbols <= 14, "Illegal number of symbols for PUCCH 3 %d\n", nb_symbols);
+  AssertFatal(nb_bit > 2 && nb_bit < 65,
+              "illegal length (%d : %d,%d,%d,%d)\n",
+              nb_bit,
+              pucch_pdu->bit_len_harq,
+              pucch_pdu->sr_flag,
+              pucch_pdu->bit_len_csi_part1,
+              pucch_pdu->bit_len_csi_part2);
+
+  const int l2 = pucch_pdu->start_symbol_index;
+  const int soffset = (slot % RU_RX_SLOT_DEPTH) * frame_parms->symbols_per_slot * frame_parms->ofdm_symbol_size;
+  const int prb_start[2] = {pucch_pdu->bwp_start + pucch_pdu->prb_start,
+                            pucch_pdu->bwp_start + (freq_hop ? pucch_pdu->second_hop_prb : pucch_pdu->prb_start)};
+  const int Prx = pucch_pdu->param_v4.numSpatialStreamIndices;
+  const int nb_re_pucch = NR_NB_SC_PER_RB * pucch_pdu->prb_size;
+  const int nsets = freq_hop ? 2 : 1;
+
+  c16_t rp[Prx][nb_symbols][nb_re_pucch];
+  int64_t pucch3_lev = 0;
+  for (int aa = 0; aa < Prx; aa++) {
+    for (int symb = 0; symb < nb_symbols; symb++) {
+      const int hop = freq_hop && symb >= nb_symbols / 2;
+      const c16_t *rxF = &rxdataF[aa][soffset + (l2 + symb) * frame_parms->ofdm_symbol_size + NR_NB_SC_PER_RB * prb_start[hop]];
+      memcpy(rp[aa][symb], rxF, sizeof(rp[aa][symb]));
+      pucch3_lev += signal_energy_nodc(rp[aa][symb], nb_re_pucch);
+    }
+  }
+  pucch3_lev /= Prx * nb_symbols;
+  const int pucch3_levdB = dB_fixed(pucch3_lev);
+  LOG_D(NR_PHY,
+        "%d.%d Decoding pucch 3 for %d symbols, %d PRB, nb_harq %d, nb_sr %d, nb_csi %d/%d, pucch3_lev %d dB\n",
+        frame,
+        slot,
+        nb_symbols,
+        pucch_pdu->prb_size,
+        pucch_pdu->bit_len_harq,
+        pucch_pdu->sr_flag,
+        pucch_pdu->bit_len_csi_part1,
+        pucch_pdu->bit_len_csi_part2,
+        pucch3_levdB);
+
+  // noise reference of the first hop, like format 2
+  int max_n0 = gNB->measurements.n0_subband_power_tot_dB[prb_start[0]];
+  for (int p = 1; p < pucch_pdu->prb_size; p++)
+    max_n0 = max(max_n0, gNB->measurements.n0_subband_power_tot_dB[prb_start[0] + p]);
+
+  // 1: CRC failure / missed detection
+  int decoderState = 1;
+  uint64_t decodedPayload = 0;
+  if (pucch_pdu->prb_size != 1 || nb_bit >= 12) {
+    LOG_E(NR_PHY,
+          "%d.%d PUCCH format 3 with %d PRB and %d bits not supported (1 PRB and at most 11 bits)\n",
+          frame,
+          slot,
+          pucch_pdu->prb_size,
+          nb_bit);
+  } else if (pucch3_levdB < max_n0 + (gNB->pucch0_thres / 10)) {
+    LOG_D(NR_PHY, "%d.%d PUCCH format 3 missed detection: %d dB < n0 %d dB + threshold\n", frame, slot, pucch3_levdB, max_n0);
+  } else {
+    decoderState = 2; // no CRC for small block lengths
+    int dmrspos[4];
+    const int ndmrs = nr_pucch3_dmrs_positions(nb_symbols, freq_hop, pucch_pdu->add_dmrs_flag, dmrspos);
+    const int ndata = nb_symbols - ndmrs;
+    const int nb_re_data = nb_re_pucch;
+    const int nb_re_data_padded = (nb_re_data + 7) & ~7; // rows aligned on 32 bytes
+
+    // channel reference per hop and antenna: correlation of the DMRS symbols with the transmitted sequence
+    c64_t dmrs_ref[2][Prx];
+    memset(dmrs_ref, 0, sizeof(dmrs_ref));
+    const pucch_GroupHopping_t group_hopping = pucch_pdu->group_hop_flag + (pucch_pdu->sequence_hop_flag << 1);
+    for (int d = 0; d < ndmrs; d++) {
+      const int l = dmrspos[d];
+      const int n_hop = freq_hop && l >= nb_symbols / 2;
+      uint8_t u = 0, v = 0;
+      nr_group_sequence_hopping(group_hopping, pucch_pdu->hopping_id, n_hop, slot, &u, &v);
+      // m0 = 0 for format 3, TS 38.211 6.4.1.3.3.1
+      const double alpha = nr_cyclic_shift_hopping(pucch_pdu->hopping_id, 0, 0, l, l2, slot);
+      for (int aa = 0; aa < Prx; aa++) {
+        for (int n = 0; n < nb_re_pucch; n++) {
+          const c16_t angle = {lround(32767 * cos(alpha * n)), lround(32767 * sin(alpha * n))};
+          const c16_t base = {table_5_2_2_2_2_Re[u][n], table_5_2_2_2_2_Im[u][n]};
+          const c16_t pilot = c16mulShift(angle, base, 15);
+          const c16_t tmp = c16MulConjShift(pilot, rp[aa][l][n], 15);
+          dmrs_ref[n_hop][aa].r += tmp.r;
+          dmrs_ref[n_hop][aa].i += tmp.i;
+        }
+      }
+    }
+    // the data correlation uses a +-1 reference per I/Q component, of magnitude sqrt(2): scale the DMRS
+    // reference (unit-magnitude pilot) by sqrt(2) so that both are in the same units
+    for (int h = 0; h < 2; h++)
+      for (int aa = 0; aa < Prx; aa++) {
+        dmrs_ref[h][aa].r = (dmrs_ref[h][aa].r * 46341) >> 15;
+        dmrs_ref[h][aa].i = (dmrs_ref[h][aa].i * 46341) >> 15;
+      }
+
+    // data scrambling sequence, TS 38.211 6.3.2.6.1
+    const uint32_t x2 = (pucch_pdu->rnti << 15) + pucch_pdu->data_scrambling_id;
+    c16_t scramb_data[ndata * nb_re_data] __attribute__((aligned(32)));
+    const uint8_t *sGold8 = (const uint8_t *)gold_cache(x2, (2 * ndata * nb_re_data + 31) / 32);
+    for (int i = 0; i < ndata * nb_re_data; i += 4)
+      *(simde__m128i *)(scramb_data + i) = byte2m128i[*sGold8++];
+
+    // data symbols: transform precoding despread (IDFT) and unscrambling into r_ext (Re Im) and r_ext2 (Im -Re)
+    c16_t r_ext[Prx][ndata][nb_re_data_padded] __attribute__((aligned(32)));
+    c16_t r_ext2[Prx][ndata][nb_re_data_padded] __attribute__((aligned(32)));
+    c16_t idft_in[nb_re_data_padded] __attribute__((aligned(32)));
+    c16_t idft_out[nb_re_data_padded] __attribute__((aligned(32)));
+    uint8_t data_set[ndata];
+    const simde__m128i swap128 = simde_mm_set_epi8(13, 12, 15, 14, 9, 8, 11, 10, 5, 4, 7, 6, 1, 0, 3, 2);
+    const idft_size_idx_t idft_size = get_idft(nb_re_data);
+    for (int symb = 0, s = 0; symb < nb_symbols; symb++) {
+      if (symb == dmrspos[0] || (ndmrs > 1 && symb == dmrspos[1]) || (ndmrs > 2 && (symb == dmrspos[2] || symb == dmrspos[3])))
+        continue;
+      data_set[s] = freq_hop && symb >= nb_symbols / 2;
+      const simde__m128i *c_ptr = (simde__m128i *)scramb_data + s * nb_re_data / 4;
+      for (int aa = 0; aa < Prx; aa++) {
+        memcpy(idft_in, rp[aa][symb], sizeof(rp[aa][symb]));
+        idft(idft_size, (int16_t *)idft_in, (int16_t *)idft_out, 1);
+        simde__m128i *br_ptr = (simde__m128i *)r_ext[aa][s];
+        simde__m128i *bi_ptr = (simde__m128i *)r_ext2[aa][s];
+        for (int i = 0; i < nb_re_data / 4; i++) {
+          const simde__m128i tmp = ((simde__m128i *)idft_out)[i];
+          br_ptr[i] = simde_mm_sign_epi16(tmp, c_ptr[i]);
+          bi_ptr[i] = oai_mm_conj(simde_mm_sign_epi16(simde_mm_shuffle_epi8(tmp, swap128), c_ptr[i]));
+        }
+      }
+      s++;
+    }
+
+    decodedPayload =
+        nr_pucch3_ml_shortblock(nb_bit, Prx, ndata, nb_re_data, nb_re_data_padded, nsets, data_set, dmrs_ref, r_ext, r_ext2);
+  }
+  LOG_D(PHY, "UCI decoderState %d, payload %llu\n", decoderState, (unsigned long long)decodedPayload);
+
+  const int SNRtimes10 = dB_fixed_times10(pucch3_lev) - (10 * max_n0);
+  int cqi;
+  if (SNRtimes10 < -640)
+    cqi = 0;
+  else if (SNRtimes10 > 635)
+    cqi = 255;
+  else
+    cqi = (640 + SNRtimes10) / 5;
+
+  uci_pdu->harq.harq_bit_len = pucch_pdu->bit_len_harq;
+  uci_pdu->pduBitmap = 0;
+  uci_pdu->rnti = pucch_pdu->rnti;
+  uci_pdu->handle = pucch_pdu->handle;
+  uci_pdu->pucch_format = 1; // SCF 222: 0 = format 2, 1 = format 3
+  uci_pdu->ul_cqi = cqi;
+  uci_pdu->timing_advance = 0xffff; // currently not valid
+  const uint e = signal_energy_nodc(rp[0][0], nb_re_pucch);
+  // dB_fixed_times10() gives -900 for zero energy and saturates at 900. rssi value is never > 1280
+  const int16_t rssi_raw = 1280 - (10 * dB_fixed(INT16_MAX * INT16_MAX) - dB_fixed_times10(e));
+  uci_pdu->rssi = (uint16_t)max(0, rssi_raw);
+  if (pucch_pdu->bit_len_harq > 0) {
+    uci_pdu->pduBitmap |= 2;
+    uci_pdu->harq.harq_crc = decoderState;
+    const int harq_bytes = (pucch_pdu->bit_len_harq + 7) / 8;
+    set_uci_payload(&decodedPayload, pucch_pdu->bit_len_harq, harq_bytes, uci_pdu->harq.harq_payload, frame, slot);
+  }
+
+  if (pucch_pdu->sr_flag == 1) {
+    uci_pdu->pduBitmap |= 1;
+    uci_pdu->sr.sr_bit_len = 1;
+    uci_pdu->sr.sr_payload[0] = decodedPayload & 1;
+    decodedPayload >>= 1;
+  }
+
+  if (pucch_pdu->bit_len_csi_part1 > 0) {
+    uci_pdu->pduBitmap |= 4;
+    uci_pdu->csi_part1.csi_part1_bit_len = pucch_pdu->bit_len_csi_part1;
+    uci_pdu->csi_part1.csi_part1_crc = decoderState;
+    const int csi_bytes = (pucch_pdu->bit_len_csi_part1 + 7) / 8;
+    set_uci_payload(&decodedPayload, pucch_pdu->bit_len_csi_part1, csi_bytes, uci_pdu->csi_part1.csi_part1_payload, frame, slot);
   }
 
   if (pucch_pdu->bit_len_csi_part2 > 0) {

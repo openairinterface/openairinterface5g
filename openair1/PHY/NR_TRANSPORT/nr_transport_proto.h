@@ -188,7 +188,7 @@ void nr_decode_pucch1(PHY_VARS_gNB *gNB,
                       int frame,
                       int slot,
                       nfapi_nr_uci_pucch_pdu_format_0_1_t *uci_pdu,
-                      nfapi_nr_pucch_pdu_t *pucch_pdu);
+                      const nfapi_nr_pucch_pdu_t *pucch_pdu);
 
 void set_uci_payload(uint64_t *in, int n_bits, int n_bytes, uint8_t *out, int frame, int slot);
 void nr_decode_pucch2(PHY_VARS_gNB *gNB,
@@ -197,6 +197,13 @@ void nr_decode_pucch2(PHY_VARS_gNB *gNB,
                       int slot,
                       nfapi_nr_uci_pucch_pdu_format_2_3_4_t* uci_pdu,
                       const nfapi_nr_pucch_pdu_t* pucch_pdu);
+
+void nr_decode_pucch3(PHY_VARS_gNB *gNB,
+                      c16_t **rxdataF,
+                      int frame,
+                      int slot,
+                      nfapi_nr_uci_pucch_pdu_format_2_3_4_t *uci_pdu,
+                      const nfapi_nr_pucch_pdu_t *pucch_pdu);
 
 void nr_decode_pucch0(PHY_VARS_gNB *gNB,
                       c16_t **rxdataF,
