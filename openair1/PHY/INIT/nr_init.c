@@ -208,11 +208,9 @@ void phy_init_nr_gNB(PHY_VARS_gNB *gNB)
   /// Transport init necessary for NR synchro
   init_nr_transport(gNB);
 
-  // split 7.2: split7_thread() loads it, nested in the xran lifetime, as an offload (AAL) uses xran's DPDK EAL
-  if (!gNB->fhi72_transport) {
-    int ret_loader = load_nrLDPC_coding_interface(NULL, &gNB->nrLDPC_coding_interface, 16 * gNB->max_nb_pusch);
-    AssertFatal(ret_loader == 0, "error loading LDPC library\n");
-  }
+  // Note: when probed, offload driver installs its own signal handlers, which are later overridden by itti_wait_tasks_end()
+  int ret_loader = load_nrLDPC_coding_interface(NULL, &gNB->nrLDPC_coding_interface, 16 * gNB->max_nb_pusch);
+  AssertFatal(ret_loader == 0, "error loading LDPC library\n");
 
   init_DLSCH_struct(gNB);
 

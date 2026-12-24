@@ -306,6 +306,7 @@ typedef struct {
   fhi72_transport_t *transport;
   PHY_VARS_gNB *gNB; // for prach_ru_queue/prach_l1rx_queue/ru_push_tx_job
   oran_eth_state_t *eth;
+  task_ans_t *xran_ready; // completed once xran (and its DPDK EAL) is initialized
 } split7_thread_arg_t;
 
 typedef struct {
@@ -395,8 +396,8 @@ static void process_ul_data(int tti, int frame, int slot, PHY_VARS_gNB *gNB, str
   }
 }
 
-/* @brief split 7.2 FH thread: starts xran, loads the LDPC coding library, then per slot reads UL data and
- * pushes the TX job. An LDPC offload (AAL) uses the DPDK EAL that xran initializes and tears down. */
+/* @brief split 7.2 FH thread: starts xran, then per slot reads UL data and pushes the TX job.
+ * If LDPC offload is used, it will be loaded once xran is ready, and shut down before xran. */
 static void *split7_thread(void *param)
 {
   split7_thread_arg_t *arg = param;
@@ -404,15 +405,14 @@ static void *split7_thread(void *param)
   split7_config_t *s7cfg = &transport->s7cfg;
   PHY_VARS_gNB *gNB = arg->gNB;
   oran_eth_state_t *eth = arg->eth;
+  task_ans_t *xran_ready = arg->xran_ready;
   free(arg);
 
   // fatal: the loop below blocks on slots signalled by xran
   AssertFatal(trx_oran_start(eth) == 0, "Could not start the O-RAN 7.2 fronthaul\n");
+  completed_task_ans(xran_ready);
 
   wait_sync("split7_thread");
-
-  int ret_loader = load_nrLDPC_coding_interface(NULL, &gNB->nrLDPC_coding_interface, 16 * gNB->max_nb_pusch);
-  AssertFatal(ret_loader == 0, "error loading LDPC library\n");
 
   // xran accepts U-plane and sends C-plane only from an SFN wrap on (tti_to_phy_cb()): drop slots until frame 0, slot 0
   oai_xran_slot_t w;
@@ -482,7 +482,16 @@ __attribute__((__visibility__("default"))) int oran_fhi72_init(struct PHY_VARS_g
   arg->transport = gNB->fhi72_transport;
   arg->gNB = gNB;
   arg->eth = eth;
+  task_ans_t xran_ready;
+  init_task_ans(&xran_ready, 1);
+  arg->xran_ready = &xran_ready;
   threadCreate(&gNB->fhi72_transport->pthread, split7_thread, arg, "split7_thread", eth->fh_init.io_cfg.system_core, OAI_PRIORITY_RT_MAX);
+
+  // very important for a testbed with T2 card because
+  // it utilizes DPDK initialized from xran library,
+  // => xran init must be finished before returning
+  //    to the main thread
+  join_task_ans(&xran_ready);
 
   return 0;
 }
